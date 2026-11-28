@@ -96,7 +96,7 @@ function HighlightSearchText({
         lowerSet.has(part.toLocaleLowerCase()) ? (
           <mark
             key={index}
-            className="rounded-[2px] bg-primary/15 px-0.5 font-medium text-foreground"
+            className="rounded-[2px] bg-primary/15 font-medium text-foreground"
           >
             {part}
           </mark>
@@ -146,16 +146,12 @@ function NavigationSearchResultItem({
 }) {
   const timeT = useTranslations("common.time");
   const navigationT = useTranslations("common.navigation");
-  const hasSnippet = Boolean(item.matchSnippet);
 
   return (
     <CommandItem
       value={item.publicID}
       keywords={[item.publicID]}
-      className={cn(
-        "group/search-item gap-2.5 rounded-md px-2 text-xs select-none data-[selected=true]:bg-accent/60",
-        hasSnippet ? "items-start py-2" : "h-9 items-center py-1.5",
-      )}
+      className="group/search-item h-9 items-center gap-2.5 rounded-md px-2 py-1.5 text-xs select-none data-[selected=true]:bg-accent/60"
       onFocus={showPreviewPane ? () => onPreview(item.publicID) : undefined}
       onPointerMove={showPreviewPane ? () => onPreview(item.publicID) : undefined}
       onSelect={() => onSelect(item.href)}
@@ -163,7 +159,7 @@ function NavigationSearchResultItem({
       <MessageCircleMore
         aria-hidden
         strokeWidth={1.2}
-        className={cn("size-4 shrink-0 text-foreground/55", hasSnippet && "mt-0.5")}
+        className="size-4 shrink-0 text-foreground/55"
       />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -186,18 +182,8 @@ function NavigationSearchResultItem({
             </span>
           ) : null}
         </div>
-        {item.matchSnippet ? (
-          <p className="mt-0.5 truncate text-[11px] leading-4 text-muted-foreground">
-            {item.matchMessageRole ? (
-              <span className="mr-1 text-foreground/45">
-                {navigationT(item.matchMessageRole === "user" ? "searchRoleUser" : "searchRoleAssistant")}:
-              </span>
-            ) : null}
-            <HighlightSearchText text={item.matchSnippet} terms={highlightTerms} />
-          </p>
-        ) : null}
       </div>
-      <span className={cn("relative flex h-4 min-w-[5.5rem] shrink-0 items-center justify-end", hasSnippet && "mt-0.5")}>
+      <span className="relative flex h-4 min-w-[5.5rem] shrink-0 items-center justify-end">
         <span className="text-[11px] font-normal tabular-nums text-foreground/45 transition-opacity group-hover/search-item:opacity-0 group-data-[selected=true]/search-item:opacity-0">
           {formatUpdatedAtLabel(item.updatedAt, (key, values) => timeT(key, values))}
         </span>
@@ -217,65 +203,35 @@ function NavigationSearchPreview({
   messages,
   loading,
   loadFailed,
-  highlightTerms,
-  matchedMessagePublicID,
   onRetry,
 }: {
   conversationID: string;
   messages: readonly ConversationPreviewMessageDTO[];
   loading: boolean;
   loadFailed: boolean;
-  highlightTerms: readonly string[];
-  matchedMessagePublicID?: string;
   onRetry: () => void;
 }) {
   const navigationT = useTranslations("common.navigation");
   const actionsT = useTranslations("common.actions");
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const scrollFadeRef = useScrollFadeFallbackRef(scrollRef);
-  const matchedMessageElementRef = React.useRef<HTMLDivElement | null>(null);
   const visibleMessages = React.useMemo(
     () => messages.filter((message) => Boolean(message.content.trim() || message.errorMessage.trim())),
     [messages],
   );
-
-  const resolvedMatchedMessageID = React.useMemo(() => {
-    if (highlightTerms.length === 0) {
-      return "";
-    }
-    if (
-      matchedMessagePublicID &&
-      visibleMessages.some((message) => message.publicID === matchedMessagePublicID)
-    ) {
-      return matchedMessagePublicID;
-    }
-    const lowerTerms = highlightTerms.map((term) => term.toLocaleLowerCase());
-    for (let index = visibleMessages.length - 1; index >= 0; index -= 1) {
-      const message = visibleMessages[index];
-      const text = (message?.content || message?.errorMessage || "").toLocaleLowerCase();
-      if (lowerTerms.some((term) => text.includes(term))) {
-        return message?.publicID ?? "";
-      }
-    }
-    return "";
-  }, [highlightTerms, matchedMessagePublicID, visibleMessages]);
 
   React.useEffect(() => {
     if (!conversationID || loading || visibleMessages.length === 0) {
       return;
     }
     const animationFrame = window.requestAnimationFrame(() => {
-      if (resolvedMatchedMessageID && matchedMessageElementRef.current) {
-        matchedMessageElementRef.current.scrollIntoView({ block: "center" });
-        return;
-      }
       const element = scrollRef.current;
       if (element) {
         element.scrollTop = element.scrollHeight;
       }
     });
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [conversationID, loading, resolvedMatchedMessageID, visibleMessages]);
+  }, [conversationID, loading, visibleMessages]);
 
   if (!conversationID) {
     return (
@@ -321,25 +277,17 @@ function NavigationSearchPreview({
         {visibleMessages.map((message) => {
           const content = message.content.trim() || message.errorMessage.trim();
           const isUser = message.role === "user";
-          const isMatched = Boolean(resolvedMatchedMessageID && message.publicID === resolvedMatchedMessageID);
           return (
             <div
               key={message.publicID}
-              ref={isMatched ? matchedMessageElementRef : undefined}
               className={cn("min-w-0", isUser && "ml-auto max-w-[88%]")}
             >
               <div
                 className={cn(
                   "min-w-0 text-sm",
                   isUser && "rounded-lg bg-muted/65 px-3 py-2",
-                  isMatched && "rounded-lg bg-primary/[0.06] px-3 py-2 ring-1 ring-primary/30",
                 )}
               >
-                {isMatched ? (
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-primary">
-                    <span>{navigationT("searchMatchedMessageBadge")}</span>
-                  </div>
-                ) : null}
                 <span className="sr-only">
                   {navigationT(isUser ? "searchRoleUser" : "searchRoleAssistant")}: {" "}
                 </span>
@@ -431,10 +379,6 @@ export function NavigationSearch({
   const highlightTerms = React.useMemo(
     () => extractConversationSearchHighlightTerms(query),
     [query],
-  );
-  const activePreviewResult = React.useMemo(
-    () => results.find((item) => item.publicID === previewConversationID),
-    [previewConversationID, results],
   );
   const resultGroups = React.useMemo(
     () => groupConversationSearchResultsByDate(results, {
@@ -636,8 +580,6 @@ export function NavigationSearch({
                 messages={previewMessages}
                 loading={previewLoading}
                 loadFailed={previewLoadFailed}
-                highlightTerms={highlightTerms}
-                matchedMessagePublicID={activePreviewResult?.matchMessagePublicID}
                 onRetry={onPreviewRetry}
               />
             </div>
