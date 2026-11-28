@@ -3211,6 +3211,8 @@ definitions:
         maxLength: 10000
         minLength: 2
         type: string
+      autoSync:
+        type: boolean
       baseURL:
         maxLength: 512
         type: string
@@ -10432,6 +10434,8 @@ definitions:
         maxLength: 10000
         minLength: 2
         type: string
+      autoSync:
+        type: boolean
       baseURL:
         maxLength: 512
         type: string
@@ -11036,6 +11040,8 @@ definitions:
         type: array
       apiKeysMasked:
         type: string
+      autoSync:
+        type: boolean
       baseURL:
         type: string
       cbDurationMin:
@@ -11080,6 +11086,7 @@ definitions:
     - activeModelsCount
     - apiKeyItems
     - apiKeysMasked
+    - autoSync
     - baseURL
     - cbDurationMin
     - cbFailureThreshold

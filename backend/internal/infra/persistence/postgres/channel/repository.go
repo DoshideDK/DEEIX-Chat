@@ -105,6 +105,9 @@ func upstreamUpdates(input repository.UpdateChannelUpstreamInput) map[string]any
 	if input.Status != nil {
 		updates["status"] = *input.Status
 	}
+	if input.AutoSync != nil {
+		updates["auto_sync"] = *input.AutoSync
+	}
 	if input.ConnectTimeoutMS != nil {
 		updates["connect_timeout_ms"] = *input.ConnectTimeoutMS
 	}
@@ -172,6 +175,22 @@ func (r *Repo) ListUpstreams(ctx context.Context, input repository.ListChannelUp
 		return nil, 0, dberror.Translate(err)
 	}
 	return items, total, nil
+}
+
+// ListAutoSyncUpstreams 返回所有已启用自动同步的活跃上游（轻量查询，无聚合关联）。
+func (r *Repo) ListAutoSyncUpstreams(ctx context.Context) ([]domainchannel.Upstream, error) {
+	var rows []models.LLMUpstream
+	if err := r.db.WithContext(ctx).
+		Where("auto_sync = ? AND status = ?", true, "active").
+		Order("id ASC").
+		Find(&rows).Error; err != nil {
+		return nil, dberror.Translate(err)
+	}
+	items := make([]domainchannel.Upstream, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, toUpstreamDomain(row))
+	}
+	return items, nil
 }
 
 func (r *Repo) GetUpstreamListRowByID(ctx context.Context, upstreamID uint) (*UpstreamListRow, error) {
@@ -2054,6 +2073,7 @@ func toUpstreamDomain(item models.LLMUpstream) domainchannel.Upstream {
 		Compatible:           item.Compatible,
 		ProtocolDefaultsJSON: item.ProtocolDefaultsJSON,
 		Status:               item.Status,
+		AutoSync:             item.AutoSync,
 		ConnectTimeoutMS:     item.ConnectTimeoutMS,
 		ReadTimeoutMS:        item.ReadTimeoutMS,
 		StreamIdleTimeoutMS:  item.StreamIdleTimeoutMS,
@@ -2079,6 +2099,7 @@ func toUpstreamModel(item *domainchannel.Upstream) models.LLMUpstream {
 		Compatible:           item.Compatible,
 		ProtocolDefaultsJSON: item.ProtocolDefaultsJSON,
 		Status:               item.Status,
+		AutoSync:             item.AutoSync,
 		ConnectTimeoutMS:     item.ConnectTimeoutMS,
 		ReadTimeoutMS:        item.ReadTimeoutMS,
 		StreamIdleTimeoutMS:  item.StreamIdleTimeoutMS,

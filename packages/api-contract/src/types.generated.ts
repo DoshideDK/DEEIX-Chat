@@ -1388,6 +1388,7 @@ export interface CreateUpstreamRequest {
    * @maxLength 10000
    */
   apiKeys: string;
+  autoSync?: boolean;
   /** @maxLength 512 */
   baseURL: string;
   cbDurationMin?: number;
@@ -4789,6 +4790,7 @@ export interface UpdateUpstreamRequest {
    * @maxLength 10000
    */
   apiKeys?: string;
+  autoSync?: boolean;
   /** @maxLength 512 */
   baseURL?: string;
   cbDurationMin?: number;
@@ -5079,6 +5081,7 @@ export interface UpstreamResponse {
   activeModelsCount: number;
   apiKeyItems: UpstreamAPIKeyResponse[];
   apiKeysMasked: string;
+  autoSync: boolean;
   baseURL: string;
   cbDurationMin: number;
   cbFailureThreshold: number;

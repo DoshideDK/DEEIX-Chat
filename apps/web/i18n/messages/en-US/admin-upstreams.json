@@ -6,7 +6,8 @@
   "routeBindings": "Route bindings",
   "fields": {
     "status": "Status",
-    "compatibility": "Compatibility"
+    "compatibility": "Compatibility",
+    "autoSync": "Auto sync"
   },
   "kinds": {
     "chat": "Chat",
@@ -42,6 +43,9 @@
     "unknown": "Unknown",
     "modelCountSummary": "Active {active} / Total {total}",
     "toggleStatus": "{action} upstream {name}",
+    "toggleAutoSync": "{action} auto sync for {name}",
+    "autoSync": "Auto sync",
+    "autoSyncTooltip": "Periodically mirrors upstream models and binds same-named platform models with low overhead, skipping writes when unchanged.",
     "selectRow": "Select {name}",
     "actions": "Actions"
   },
@@ -52,6 +56,8 @@
     "edit": "Edit",
     "manageModels": "Manage models",
     "syncRemoteModels": "Sync",
+    "enableAutoSync": "Enable auto sync",
+    "disableAutoSync": "Disable auto sync",
     "resetCircuit": "Reset circuit",
     "openCircuit": "Open circuit",
     "disable": "Disable",
@@ -74,6 +80,8 @@
     "upstreamsLoadFailed": "Failed to load upstreams",
     "upstreamEnabled": "Upstream enabled",
     "upstreamDisabled": "Upstream disabled",
+    "autoSyncEnabled": "Auto sync enabled; background mirror sync started",
+    "autoSyncDisabled": "Auto sync disabled",
     "operationFailed": "Action failed",
     "upstreamDeleted": "Upstream deleted",
     "deleteFailed": "Could not delete upstream",
@@ -134,6 +142,8 @@
     "apiKeyDeleteConfirm": "Mark for deletion",
     "apiKeyDeleteRequiresReplacement": "Keep at least one API key, or enter new API keys before saving.",
     "models": "Models",
+    "autoSync": "Auto sync",
+    "autoSyncDescription": "Periodically mirrors this upstream's model catalog and binds same-named platform models, skipping writes when unchanged.",
     "protocolDefaults": "Default protocols",
     "systemDefault": "System default",
     "protocolDefaultsDescription": "When unset, the backend infers the default protocol from the compatibility type.",

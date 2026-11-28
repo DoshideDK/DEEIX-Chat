@@ -10,6 +10,7 @@ type LLMUpstream struct {
 	Compatible           string `gorm:"size:32;not null;default:'openai';index:idx_llm_upstreams_compatible;comment:上游API兼容风格"`
 	ProtocolDefaultsJSON string `gorm:"type:text;not null;default:'{}';comment:按模型类型配置的默认协议JSON"`
 	Status               string `gorm:"size:32;not null;default:'active';index:idx_llm_upstreams_status;comment:上游状态"`
+	AutoSync             bool   `gorm:"not null;default:false;index:idx_llm_upstreams_auto_sync;comment:是否自动同步上游模型"`
 	ConnectTimeoutMS     int    `gorm:"not null;default:10000;comment:TCP建连超时毫秒"`
 	ReadTimeoutMS        int    `gorm:"not null;default:120000;comment:非流式整体超时/流式首字节超时毫秒"`
 	StreamIdleTimeoutMS  int    `gorm:"not null;default:60000;comment:流式chunk间隔超时毫秒"`

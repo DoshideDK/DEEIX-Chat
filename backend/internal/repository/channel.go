@@ -311,6 +311,7 @@ type UpdateChannelUpstreamInput struct {
 	ProtocolDefaultsJSON *string
 	APIKeysEnc           *string
 	Status               *string
+	AutoSync             *bool
 	ConnectTimeoutMS     *int
 	ReadTimeoutMS        *int
 	StreamIdleTimeoutMS  *int
@@ -352,6 +353,7 @@ func (input UpdateChannelUpstreamInput) IsZero() bool {
 		input.ProtocolDefaultsJSON == nil &&
 		input.APIKeysEnc == nil &&
 		input.Status == nil &&
+		input.AutoSync == nil &&
 		input.ConnectTimeoutMS == nil &&
 		input.ReadTimeoutMS == nil &&
 		input.StreamIdleTimeoutMS == nil &&
@@ -449,6 +451,7 @@ type ChannelRepository interface {
 	GetUpstreamByID(ctx context.Context, upstreamID uint) (*domainchannel.Upstream, error)
 	GetUpstreamListRowByID(ctx context.Context, upstreamID uint) (*ChannelUpstreamListRow, error)
 	ListUpstreams(ctx context.Context, input ListChannelUpstreamsInput) ([]ChannelUpstreamListRow, int64, error)
+	ListAutoSyncUpstreams(ctx context.Context) ([]domainchannel.Upstream, error)
 	CreateModel(ctx context.Context, item *domainchannel.PlatformModel) error
 	UpdateModel(ctx context.Context, modelID uint, input UpdateChannelModelInput) error
 	ReorderModels(ctx context.Context, orderedModelIDs []uint) error

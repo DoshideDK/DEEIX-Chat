@@ -129,6 +129,10 @@ type Service struct {
 	breakerDefaults           domainchannel.BreakerDefaults
 	breakerDefaultsLoaded     bool
 	breakerDefaultsValidUntil time.Time
+
+	autoSyncMu     sync.Mutex
+	autoSyncStates map[uint]*autoSyncUpstreamState
+	autoSyncWakeCh chan struct{}
 }
 
 // SetObjectStoreProvider 注入运行时对象存储，用于管理员自定义模型图标。

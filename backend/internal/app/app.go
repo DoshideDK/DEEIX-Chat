@@ -585,6 +585,7 @@ func NewAppWithOptions(opts Options) (*App, error) {
 	conversationService.StartBackgroundWorkers(backgroundCtx)
 	contentModerationService.StartBackgroundWorkers(backgroundCtx)
 	channelService.StartModelIconAssetCleanup(backgroundCtx)
+	channelService.StartAutoSyncWorker(backgroundCtx)
 	channelService.LoadModelCatalog(backgroundCtx)
 
 	// 配置了 DATA_ENCRYPTION_KEYS_PREVIOUS 时，把仍由旧主密钥加密的存量数据改用当前主密钥重新加密。

@@ -22789,6 +22789,9 @@
                     "maxLength": 10000,
                     "minLength": 2
                 },
+                "autoSync": {
+                    "type": "boolean"
+                },
                 "baseURL": {
                     "type": "string",
                     "maxLength": 512
@@ -32990,6 +32993,9 @@
                     "maxLength": 10000,
                     "minLength": 2
                 },
+                "autoSync": {
+                    "type": "boolean"
+                },
                 "baseURL": {
                     "type": "string",
                     "maxLength": 512
@@ -33824,6 +33830,7 @@
                 "activeModelsCount",
                 "apiKeyItems",
                 "apiKeysMasked",
+                "autoSync",
                 "baseURL",
                 "cbDurationMin",
                 "cbFailureThreshold",
@@ -33857,6 +33864,9 @@
                 },
                 "apiKeysMasked": {
                     "type": "string"
+                },
+                "autoSync": {
+                    "type": "boolean"
                 },
                 "baseURL": {
                     "type": "string"

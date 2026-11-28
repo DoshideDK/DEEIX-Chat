@@ -175,6 +175,7 @@ func (s *Service) CreateUpstream(ctx context.Context, input CreateUpstreamInput)
 		ProtocolDefaultsJSON: protocolDefaults,
 		APIKeysEnc:           apiKeysEnc,
 		Status:               normalizeStatus(input.Status),
+		AutoSync:             input.AutoSync,
 		ConnectTimeoutMS:     normalizeTimeout(input.ConnectTimeoutMS, 10000),
 		ReadTimeoutMS:        normalizeTimeout(input.ReadTimeoutMS, 120000),
 		StreamIdleTimeoutMS:  normalizeTimeout(input.StreamIdleTimeoutMS, 60000),
@@ -187,6 +188,9 @@ func (s *Service) CreateUpstream(ctx context.Context, input CreateUpstreamInput)
 	}
 	if err := s.repo.CreateUpstream(ctx, item); err != nil {
 		return nil, err
+	}
+	if item.AutoSync && item.Status == "active" {
+		s.triggerAutoSyncUpstream(item.ID)
 	}
 	view := toUpstreamView(repository.ChannelUpstreamListRow{Upstream: *item})
 	view.APIKeysMasked = s.maskAPIKeysEnc(item.APIKeysEnc)
@@ -261,6 +265,10 @@ func (s *Service) UpdateUpstream(ctx context.Context, upstreamID uint, input Upd
 		status := normalizeStatus(*input.Status)
 		updateInput.Status = &status
 	}
+	if input.AutoSync != nil {
+		autoSync := *input.AutoSync
+		updateInput.AutoSync = &autoSync
+	}
 	if input.ConnectTimeoutMS != nil {
 		connectTimeoutMS := normalizeTimeout(*input.ConnectTimeoutMS, 10000)
 		updateInput.ConnectTimeoutMS = &connectTimeoutMS
@@ -303,6 +311,22 @@ func (s *Service) UpdateUpstream(ctx context.Context, upstreamID uint, input Upd
 		}
 		if input.Status != nil {
 			s.InvalidateModelCatalog()
+		}
+		if input.AutoSync != nil {
+			if *input.AutoSync {
+				s.resetAutoSyncState(upstreamID)
+				s.triggerAutoSyncUpstream(upstreamID)
+			} else {
+				s.clearAutoSyncState(upstreamID)
+			}
+		} else if input.Compatible != nil ||
+			input.ProtocolDefaultsJSON != nil ||
+			input.BaseURL != nil ||
+			input.APIKeys != nil ||
+			input.AddAPIKeys != nil ||
+			len(input.DeleteAPIKeyIDs) > 0 ||
+			input.Status != nil {
+			s.invalidateAutoSyncFingerprint(upstreamID)
 		}
 	}
 

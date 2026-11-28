@@ -8,6 +8,7 @@ type CreateUpstreamInput struct {
 	ProtocolDefaultsJSON string
 	APIKeys              string
 	Status               string
+	AutoSync             bool
 	ConnectTimeoutMS     int
 	ReadTimeoutMS        int
 	StreamIdleTimeoutMS  int
@@ -29,6 +30,7 @@ type UpdateUpstreamInput struct {
 	AddAPIKeys           *string
 	DeleteAPIKeyIDs      []string
 	Status               *string
+	AutoSync             *bool
 	ConnectTimeoutMS     *int
 	ReadTimeoutMS        *int
 	StreamIdleTimeoutMS  *int

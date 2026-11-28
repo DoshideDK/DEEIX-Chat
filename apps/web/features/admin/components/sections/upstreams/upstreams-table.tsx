@@ -1,4 +1,4 @@
-import { CircleOff, CloudDownload, MoreHorizontal, Pencil, RotateCcw, Settings2, ShieldAlert, Trash2, Zap } from "lucide-react";
+import { CircleOff, CloudDownload, MoreHorizontal, Pencil, RefreshCw, RotateCcw, Settings2, ShieldAlert, Trash2, Zap } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -116,6 +116,7 @@ type UpstreamsTableProps = {
   circuitBreakerEnabled: boolean;
   selected: Set<number>;
   togglingStatusIDs: Set<number>;
+  togglingAutoSyncIDs: Set<number>;
   onSelectAll: (checked: boolean) => void;
   onSelectOne: (id: number, checked: boolean) => void;
   onEdit: (item: AdminLLMUpstreamView) => void;
@@ -126,6 +127,7 @@ type UpstreamsTableProps = {
     action: "open" | "reset",
   ) => void;
   onToggleStatus: (item: AdminLLMUpstreamView) => void;
+  onToggleAutoSync: (item: AdminLLMUpstreamView) => void;
   onDelete: (item: AdminLLMUpstreamView) => void;
 };
 
@@ -139,6 +141,7 @@ export function UpstreamsTable({
   circuitBreakerEnabled,
   selected,
   togglingStatusIDs,
+  togglingAutoSyncIDs,
   onSelectAll,
   onSelectOne,
   onEdit,
@@ -146,6 +149,7 @@ export function UpstreamsTable({
   onSyncModels,
   onCircuitAction,
   onToggleStatus,
+  onToggleAutoSync,
   onDelete,
 }: UpstreamsTableProps) {
   const locale = useLocale();
@@ -180,6 +184,7 @@ export function UpstreamsTable({
           <TableHead>{t("table.url")}</TableHead>
           <TableHead>{t("table.compatibilityProtocol")}</TableHead>
           <TableHead className="text-center">{t("fields.status")}</TableHead>
+          <TableHead className="text-center">{t("table.autoSync")}</TableHead>
           <TableHead>{t("table.modelCount")}</TableHead>
           <TableHead>{t("table.timeouts")}</TableHead>
           <TableHead>{t("table.updatedAt")}</TableHead>
@@ -188,14 +193,14 @@ export function UpstreamsTable({
       </TableHeader>
       <TableBody>
         {initialLoading ? (
-          <TableLoadingRow colSpan={9} />
+          <TableLoadingRow colSpan={10} />
         ) : null}
 
         {items.length === 0 && !loading ? (
-          <TableEmptyRow colSpan={9}>{t("table.empty")}</TableEmptyRow>
+          <TableEmptyRow colSpan={10}>{t("table.empty")}</TableEmptyRow>
         ) : showRows ? (
           <>
-            <VirtualTablePaddingRow colSpan={9} height={virtualRows.paddingTop} />
+            <VirtualTablePaddingRow colSpan={10} height={virtualRows.paddingTop} />
             {virtualRows.rows.map(({ item }) => {
               const protocolDefaults = parseProtocolDefaults(item.protocolDefaultsJSON);
 
@@ -301,6 +306,30 @@ export function UpstreamsTable({
                   </div>
                 </TableCell>
 
+                <TableCell className="py-1.5 whitespace-nowrap">
+                  <div className="flex h-7 items-center justify-center">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="inline-flex items-center">
+                          <Switch
+                            size="sm"
+                            checked={item.autoSync}
+                            disabled={togglingAutoSyncIDs.has(item.id)}
+                            onCheckedChange={() => onToggleAutoSync(item)}
+                            aria-label={t("table.toggleAutoSync", {
+                              action: item.autoSync ? t("actions.disable") : t("actions.enable"),
+                              name: item.name,
+                            })}
+                          />
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-64 text-xs">
+                        {t("table.autoSyncTooltip")}
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
+                </TableCell>
+
                 <TableCell>
                   <div className="max-w-[10rem] truncate text-xs text-muted-foreground">
                     {t("table.modelCountSummary", { active: item.activeModelsCount, total: item.modelsCount })}
@@ -339,6 +368,10 @@ export function UpstreamsTable({
                           <CloudDownload className="size-3.5 stroke-1" />
                           {t("actions.syncRemoteModels")}
                         </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onToggleAutoSync(item)}>
+                          <RefreshCw className="size-3.5 stroke-1" />
+                          {item.autoSync ? t("actions.disableAutoSync") : t("actions.enableAutoSync")}
+                        </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         {circuitBreakerEnabled ? (
                           item.circuitOpen ? (
@@ -376,7 +409,7 @@ export function UpstreamsTable({
                 </TableRow>
               );
             })}
-            <VirtualTablePaddingRow colSpan={9} height={virtualRows.paddingBottom} />
+            <VirtualTablePaddingRow colSpan={10} height={virtualRows.paddingBottom} />
           </>
         ) : null}
       </TableBody>

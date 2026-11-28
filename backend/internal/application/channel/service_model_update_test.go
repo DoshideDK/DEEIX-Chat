@@ -921,6 +921,10 @@ func (r *modelUpdateRepo) ListUpstreams(context.Context, repository.ListChannelU
 	return r.upstreamRows, int64(len(r.upstreamRows)), nil
 }
 
+func (r *modelUpdateRepo) ListAutoSyncUpstreams(context.Context) ([]domainchannel.Upstream, error) {
+	return nil, nil
+}
+
 func (r *modelUpdateRepo) CreateModel(context.Context, *domainchannel.PlatformModel) error {
 	return nil
 }

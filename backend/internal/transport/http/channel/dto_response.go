@@ -21,6 +21,7 @@ type UpstreamResponse struct {
 	APIKeysMasked        string                   `json:"apiKeysMasked"`
 	APIKeyItems          []UpstreamAPIKeyResponse `json:"apiKeyItems"`
 	Status               string                   `json:"status"`
+	AutoSync             bool                     `json:"autoSync"`
 	ConnectTimeoutMS     int                      `json:"connectTimeoutMS"`
 	ReadTimeoutMS        int                      `json:"readTimeoutMS"`
 	StreamIdleTimeoutMS  int                      `json:"streamIdleTimeoutMS"`
@@ -57,6 +58,7 @@ func toUpstreamResponse(v appchannel.UpstreamView) UpstreamResponse {
 		APIKeysMasked:        v.APIKeysMasked,
 		APIKeyItems:          toUpstreamAPIKeyResponses(v.APIKeyItems),
 		Status:               v.Status,
+		AutoSync:             v.AutoSync,
 		ConnectTimeoutMS:     v.ConnectTimeoutMS,
 		ReadTimeoutMS:        v.ReadTimeoutMS,
 		StreamIdleTimeoutMS:  v.StreamIdleTimeoutMS,

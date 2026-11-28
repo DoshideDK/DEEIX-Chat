@@ -196,6 +196,7 @@ export function AdminUpstreamsPage() {
         circuitBreakerEnabled={circuitBreaker.enabled}
         selected={upstreams.selected}
         togglingStatusIDs={upstreams.togglingStatusIDs}
+        togglingAutoSyncIDs={upstreams.togglingAutoSyncIDs}
         onSelectAll={upstreams.handleSelectAll}
         onSelectOne={upstreams.handleSelectOne}
         onEdit={upstreams.handleEdit}
@@ -206,6 +207,7 @@ export function AdminUpstreamsPage() {
         }}
         onCircuitAction={upstreams.handleCircuitAction}
         onToggleStatus={(item) => void upstreams.handleToggleStatus(item)}
+        onToggleAutoSync={(item) => void upstreams.handleToggleAutoSync(item)}
         onDelete={upstreams.handleDelete}
       />
 

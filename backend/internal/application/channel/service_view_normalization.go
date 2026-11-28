@@ -26,6 +26,7 @@ func toUpstreamView(item repository.ChannelUpstreamListRow) UpstreamView {
 		Compatible:           item.Compatible,
 		ProtocolDefaultsJSON: displayProtocolDefaultsJSON(item.ProtocolDefaultsJSON),
 		Status:               item.Status,
+		AutoSync:             item.AutoSync,
 		ConnectTimeoutMS:     item.ConnectTimeoutMS,
 		ReadTimeoutMS:        item.ReadTimeoutMS,
 		StreamIdleTimeoutMS:  item.StreamIdleTimeoutMS,

@@ -136,6 +136,7 @@ type UpstreamView struct {
 	APIKeysMasked        string
 	APIKeyItems          []UpstreamAPIKeyView
 	Status               string
+	AutoSync             bool
 	ConnectTimeoutMS     int
 	ReadTimeoutMS        int
 	StreamIdleTimeoutMS  int

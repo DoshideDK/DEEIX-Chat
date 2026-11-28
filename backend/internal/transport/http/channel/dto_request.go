@@ -13,6 +13,7 @@ type CreateUpstreamRequest struct {
 	ProtocolDefaultsJSON string `json:"protocolDefaultsJSON,omitempty" binding:"max=10000"`
 	APIKeys              string `json:"apiKeys" binding:"required,min=2,max=10000"`
 	Status               string `json:"status,omitempty" binding:"omitempty,oneof=active inactive"`
+	AutoSync             bool   `json:"autoSync,omitempty"`
 	ConnectTimeoutMS     int    `json:"connectTimeoutMS,omitempty"`
 	ReadTimeoutMS        int    `json:"readTimeoutMS,omitempty"`
 	StreamIdleTimeoutMS  int    `json:"streamIdleTimeoutMS,omitempty"`
@@ -34,6 +35,7 @@ type UpdateUpstreamRequest struct {
 	AddAPIKeys           *string  `json:"addAPIKeys,omitempty" binding:"omitempty,min=2,max=10000"`
 	DeleteAPIKeyIDs      []string `json:"deleteAPIKeyIDs,omitempty" binding:"omitempty,dive,min=8,max=128"`
 	Status               *string  `json:"status,omitempty" binding:"omitempty,oneof=active inactive"`
+	AutoSync             *bool    `json:"autoSync,omitempty"`
 	ConnectTimeoutMS     *int     `json:"connectTimeoutMS,omitempty"`
 	ReadTimeoutMS        *int     `json:"readTimeoutMS,omitempty"`
 	StreamIdleTimeoutMS  *int     `json:"streamIdleTimeoutMS,omitempty"`

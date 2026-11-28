@@ -22796,6 +22796,9 @@ const docTemplate = `{
                     "maxLength": 10000,
                     "minLength": 2
                 },
+                "autoSync": {
+                    "type": "boolean"
+                },
                 "baseURL": {
                     "type": "string",
                     "maxLength": 512
@@ -32997,6 +33000,9 @@ const docTemplate = `{
                     "maxLength": 10000,
                     "minLength": 2
                 },
+                "autoSync": {
+                    "type": "boolean"
+                },
                 "baseURL": {
                     "type": "string",
                     "maxLength": 512
@@ -33831,6 +33837,7 @@ const docTemplate = `{
                 "activeModelsCount",
                 "apiKeyItems",
                 "apiKeysMasked",
+                "autoSync",
                 "baseURL",
                 "cbDurationMin",
                 "cbFailureThreshold",
@@ -33864,6 +33871,9 @@ const docTemplate = `{
                 },
                 "apiKeysMasked": {
                     "type": "string"
+                },
+                "autoSync": {
+                    "type": "boolean"
                 },
                 "baseURL": {
                     "type": "string"

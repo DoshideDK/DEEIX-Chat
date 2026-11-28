@@ -37,6 +37,7 @@ type Upstream struct {
 	Compatible           string
 	ProtocolDefaultsJSON string
 	Status               string
+	AutoSync             bool
 	ConnectTimeoutMS     int
 	ReadTimeoutMS        int
 	StreamIdleTimeoutMS  int

@@ -52,6 +52,7 @@ type UseAdminUpstreamsState = {
   pagedItems: AdminLLMUpstreamView[];
   selected: Set<number>;
   togglingStatusIDs: Set<number>;
+  togglingAutoSyncIDs: Set<number>;
   selectedUpstreams: AdminLLMUpstreamView[];
   batchApplying: boolean;
   batchStatus: AdminLLMStatus | "";
@@ -76,6 +77,7 @@ type UseAdminUpstreamsState = {
   ) => void;
   closeCircuit: () => void;
   handleToggleStatus: (item: AdminLLMUpstreamView) => Promise<void>;
+  handleToggleAutoSync: (item: AdminLLMUpstreamView) => Promise<void>;
   handleBulkApplyStatus: () => Promise<void>;
   handleDelete: (item: AdminLLMUpstreamView) => void;
   closeDelete: () => void;
@@ -114,6 +116,7 @@ export function useAdminUpstreams(): UseAdminUpstreamsState {
   const [loading, setLoading] = React.useState(true);
   const [selected, setSelected] = React.useState<Set<number>>(new Set());
   const [togglingStatusIDs, setTogglingStatusIDs] = React.useState<Set<number>>(new Set());
+  const [togglingAutoSyncIDs, setTogglingAutoSyncIDs] = React.useState<Set<number>>(new Set());
   const [batchApplying, setBatchApplying] = React.useState(false);
   const [batchStatus, setBatchStatus] = React.useState<AdminLLMStatus | "">("");
 
@@ -279,6 +282,41 @@ export function useAdminUpstreams(): UseAdminUpstreamsState {
       toast.error(t("operationFailed"), { description: resolveErrorMessage(error) });
     } finally {
       setTogglingStatusIDs((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
+
+  async function handleToggleAutoSync(item: AdminLLMUpstreamView) {
+    if (togglingAutoSyncIDs.has(item.id)) {
+      return;
+    }
+    const nextAutoSync = !item.autoSync;
+    const previousItem = items.find((current) => current.id === item.id) ?? item;
+    setTogglingAutoSyncIDs((prev) => new Set(prev).add(item.id));
+    setItems((prev) =>
+      prev.map((current) =>
+        current.id === item.id ? { ...current, autoSync: nextAutoSync } : current,
+      ),
+    );
+    try {
+      const token = await resolveAccessToken();
+      const data = await updateAdminLLMUpstream(token, item.id, {
+        autoSync: nextAutoSync,
+      });
+      setItems((prev) =>
+        prev.map((current) =>
+          current.id === item.id ? mergeUpstreamListView(current, data.upstream) : current,
+        ),
+      );
+      toast.success(nextAutoSync ? t("autoSyncEnabled") : t("autoSyncDisabled"));
+    } catch (error) {
+      setItems((prev) => replaceByID(prev, item.id, (current) => current.id, previousItem));
+      toast.error(t("operationFailed"), { description: resolveErrorMessage(error) });
+    } finally {
+      setTogglingAutoSyncIDs((prev) => {
         const next = new Set(prev);
         next.delete(item.id);
         return next;
@@ -453,6 +491,7 @@ export function useAdminUpstreams(): UseAdminUpstreamsState {
     pagedItems,
     selected,
     togglingStatusIDs,
+    togglingAutoSyncIDs,
     selectedUpstreams,
     batchApplying,
     batchStatus,
@@ -474,6 +513,7 @@ export function useAdminUpstreams(): UseAdminUpstreamsState {
     handleCircuitAction,
     closeCircuit,
     handleToggleStatus,
+    handleToggleAutoSync,
     handleBulkApplyStatus,
     handleDelete,
     closeDelete,

@@ -56,6 +56,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { SpinnerLabel } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Tooltip,
@@ -321,6 +322,7 @@ type FormState = {
   compatible: AdminLLMCompatible | "";
   protocolDefaultsJson: string;
   status: AdminLLMStatus;
+  autoSync: boolean;
   connectTimeoutMs: string;
   readTimeoutMs: string;
   streamIdleTimeoutMs: string;
@@ -341,6 +343,7 @@ function buildInitialState(target: AdminLLMUpstreamView | null): FormState {
       compatible: "openai",
       protocolDefaultsJson: "",
       status: "active",
+      autoSync: false,
       connectTimeoutMs: "",
       readTimeoutMs: "",
       streamIdleTimeoutMs: "",
@@ -359,6 +362,7 @@ function buildInitialState(target: AdminLLMUpstreamView | null): FormState {
     compatible: target.compatible,
     protocolDefaultsJson: target.protocolDefaultsJSON || "",
     status: target.status,
+    autoSync: Boolean(target.autoSync),
     connectTimeoutMs: target.connectTimeoutMS ? String(target.connectTimeoutMS) : "",
     readTimeoutMs: target.readTimeoutMS ? String(target.readTimeoutMS) : "",
     streamIdleTimeoutMs: target.streamIdleTimeoutMS
@@ -474,6 +478,7 @@ export function UpstreamSheet({
           compatible: form.compatible || undefined,
           protocolDefaultsJSON: form.protocolDefaultsJson.trim() || undefined,
           status: form.status,
+          autoSync: form.autoSync,
           connectTimeoutMS: form.connectTimeoutMs
             ? Number(form.connectTimeoutMs)
             : undefined,
@@ -505,6 +510,7 @@ export function UpstreamSheet({
         if (form.protocolDefaultsJson !== (target.protocolDefaultsJSON || "") || compatibleChanged)
           payload.protocolDefaultsJSON = form.protocolDefaultsJson.trim();
         if (form.status !== target.status) payload.status = form.status;
+        if (form.autoSync !== Boolean(target.autoSync)) payload.autoSync = form.autoSync;
         if (form.connectTimeoutMs !== String(target.connectTimeoutMS ?? ""))
           payload.connectTimeoutMS = form.connectTimeoutMs
             ? Number(form.connectTimeoutMs)
@@ -714,6 +720,23 @@ export function UpstreamSheet({
                   <SelectItem value="inactive">{t("status.inactive")}</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-md bg-muted/35 px-3 py-2.5">
+              <div className="min-w-0 space-y-0.5">
+                <Label className="text-xs font-medium text-foreground" htmlFor="upstream-auto-sync">
+                  {t("sheet.autoSync")}
+                </Label>
+                <p className="text-[11px] leading-4 text-muted-foreground">
+                  {t("sheet.autoSyncDescription")}
+                </p>
+              </div>
+              <Switch
+                id="upstream-auto-sync"
+                size="sm"
+                checked={form.autoSync}
+                onCheckedChange={(checked) => setField("autoSync", checked)}
+              />
             </div>
 
             {mode === "edit" && target && onManageModels && (
