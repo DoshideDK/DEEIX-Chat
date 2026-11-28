@@ -1129,6 +1129,9 @@ export interface ConversationSearchPageResponse {
 export interface ConversationSearchResultResponse {
   isStarred: boolean;
   labelsJSON: string;
+  matchMessagePublicID?: string;
+  matchMessageRole?: string;
+  matchSnippet?: string;
   messageCount: number;
   projectID: string;
   projectName: string;

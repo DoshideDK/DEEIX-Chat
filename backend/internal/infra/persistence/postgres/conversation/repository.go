@@ -165,13 +165,27 @@ func (r *Repo) ListConversationsForSearch(
 	searchQuery string,
 ) ([]domainconversation.Conversation, error) {
 	items := make([]models.Conversation, 0)
+	parsed := parseConversationSearchQuery(searchQuery)
 	query := r.db.WithContext(ctx).
 		Model(&models.Conversation{}).
 		Where("user_id = ?", userID)
-	query = applyConversationSearchFilter(query, searchQuery)
+	query = applyParsedConversationSearchFilter(query, parsed)
+	hasRelevanceOrder := false
+	if parsed != nil {
+		if relevanceExpr, relevanceArgs := parsed.buildRelevanceSQL(); relevanceExpr != "" {
+			hasRelevanceOrder = true
+			query = query.Clauses(clause.OrderBy{
+				Expression: clause.Expr{
+					SQL:  relevanceExpr + " DESC, updated_at DESC, id DESC",
+					Vars: relevanceArgs,
+				},
+			})
+		}
+	}
+	if !hasRelevanceOrder {
+		query = query.Order("updated_at DESC").Order("id DESC")
+	}
 	if err := query.
-		Order("updated_at DESC").
-		Order("id DESC").
 		Offset(offset).
 		Limit(limit).
 		Find(&items).Error; err != nil {
@@ -185,53 +199,94 @@ func (r *Repo) ListConversationsForSearch(
 	if err := r.hydrateConversationProjectSummaries(ctx, results); err != nil {
 		return nil, err
 	}
+	if err := r.hydrateConversationSearchMatches(ctx, userID, results, parsed); err != nil {
+		return nil, err
+	}
 	return results, nil
 }
 
 func applyConversationSearchFilter(query *gorm.DB, searchQuery string) *gorm.DB {
-	keyword := strings.TrimSpace(searchQuery)
-	if keyword == "" {
+	parsed := parseConversationSearchQuery(searchQuery)
+	return applyParsedConversationSearchFilter(query, parsed)
+}
+
+func applyParsedConversationSearchFilter(query *gorm.DB, parsed *parsedSearchQuery) *gorm.DB {
+	if parsed == nil {
 		return query
 	}
+	sqlClause, args := parsed.buildSQL(time.Now())
+	if sqlClause == "" || sqlClause == "1 = 1" {
+		return query
+	}
+	return query.Where(sqlClause, args...)
+}
 
-	like := conversationSearchLikePattern(keyword)
-	return query.Where(
-		`(LOWER(title) LIKE ? ESCAPE '!'
-			OR LOWER(public_id) LIKE ? ESCAPE '!'
-			OR LOWER(labels_json) LIKE ? ESCAPE '!'
-			OR LOWER(model) LIKE ? ESCAPE '!'
-			OR LOWER(provider) LIKE ? ESCAPE '!'
-			OR EXISTS (
-				SELECT 1
-				FROM chat_conversation_projects AS projects
-				WHERE projects.id = chat_conversations.project_id
-					AND projects.user_id = chat_conversations.user_id
-					AND projects.deleted_at IS NULL
-					AND (
-						LOWER(projects.name) LIKE ? ESCAPE '!'
-						OR LOWER(projects.public_id) LIKE ? ESCAPE '!'
-						OR LOWER(projects.description) LIKE ? ESCAPE '!'
-					)
-			)
-			OR EXISTS (
-				SELECT 1
-				FROM chat_messages AS messages
-				WHERE messages.conversation_id = chat_conversations.id
-					AND messages.user_id = chat_conversations.user_id
-					AND messages.deleted_at IS NULL
-					AND messages.role IN ('user', 'assistant')
-					AND LOWER(messages.content) LIKE ? ESCAPE '!'
-			))`,
-		like,
-		like,
-		like,
-		like,
-		like,
-		like,
-		like,
-		like,
-		like,
-	)
+func (r *Repo) hydrateConversationSearchMatches(
+	ctx context.Context,
+	userID uint,
+	items []domainconversation.Conversation,
+	parsed *parsedSearchQuery,
+) error {
+	if len(items) == 0 || parsed == nil || len(parsed.highlightTerms) == 0 || parsed.defaultScope == scopeTitle {
+		return nil
+	}
+
+	conversationIDs := make([]uint, 0, len(items))
+	for _, item := range items {
+		conversationIDs = append(conversationIDs, item.ID)
+	}
+
+	terms := parsed.highlightTerms
+	if len(terms) > 5 {
+		terms = terms[:5]
+	}
+
+	likeParts := make([]string, 0, len(terms))
+	likeArgs := make([]any, 0, len(terms))
+	for _, term := range terms {
+		likeParts = append(likeParts, "LOWER(content) LIKE ? ESCAPE '!'")
+		likeArgs = append(likeArgs, conversationSearchLikePattern(term))
+	}
+
+	msgQuery := r.db.WithContext(ctx).
+		Model(&models.Message{}).
+		Select("conversation_id", "public_id", "role", "content", "id").
+		Where("conversation_id IN ?", conversationIDs).
+		Where("user_id = ?", userID)
+	if len(parsed.messageRoles) == 1 {
+		msgQuery = msgQuery.Where("role = ?", parsed.messageRoles[0])
+	} else {
+		msgQuery = msgQuery.Where("role IN ?", []string{"user", "assistant"})
+	}
+	msgQuery = msgQuery.Where("("+strings.Join(likeParts, " OR ")+")", likeArgs...)
+
+	var matchedMessages []models.Message
+	if err := msgQuery.Order("id DESC").Find(&matchedMessages).Error; err != nil {
+		return dberror.Translate(err)
+	}
+
+	bestByConv := make(map[uint]models.Message, len(items))
+	for _, msg := range matchedMessages {
+		if _, exists := bestByConv[msg.ConversationID]; exists {
+			continue
+		}
+		bestByConv[msg.ConversationID] = msg
+	}
+
+	for index := range items {
+		msg, ok := bestByConv[items[index].ID]
+		if !ok {
+			continue
+		}
+		snippet := extractSearchSnippet(msg.Content, parsed.highlightTerms)
+		if snippet == "" {
+			continue
+		}
+		items[index].SearchMatchSnippet = snippet
+		items[index].SearchMatchMessagePublicID = msg.PublicID
+		items[index].SearchMatchMessageRole = msg.Role
+	}
+	return nil
 }
 
 func conversationSearchLikePattern(searchQuery string) string {

@@ -9,7 +9,7 @@ import {
   downloadConversationExport,
   isArchivedConversation,
   mergeUniqueByPublicID,
-  normalizeConversationSearchText,
+  normalizeConversationSearchQuery,
   removeByPublicID,
   sortByUpdatedAtDesc,
   upsertByPublicID,
@@ -156,7 +156,7 @@ export function useRecentPage() {
     loadMoreFailedRef.current = loadMoreFailed;
   }, [loadMoreFailed]);
 
-  const normalizedQuery = normalizeConversationSearchText(debouncedQuery);
+  const normalizedQuery = normalizeConversationSearchQuery(debouncedQuery);
   const filteredItems = items;
 
   const lastAppliedChangeSequenceRef = React.useRef(0);

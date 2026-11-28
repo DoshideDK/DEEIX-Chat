@@ -22149,6 +22149,15 @@ const docTemplate = `{
                 "labelsJSON": {
                     "type": "string"
                 },
+                "matchMessagePublicID": {
+                    "type": "string"
+                },
+                "matchMessageRole": {
+                    "type": "string"
+                },
+                "matchSnippet": {
+                    "type": "string"
+                },
                 "messageCount": {
                     "type": "integer"
                 },

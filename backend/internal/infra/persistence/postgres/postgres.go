@@ -193,6 +193,7 @@ func migrate(db *gorm.DB, cfg config.Config) error {
 	if err := applyVectorBaseline(db, vectorBaselineRequired(cfg)); err != nil {
 		return err
 	}
+	applyConversationSearchTrigramBaseline(db)
 	if err := schema.SeedLLMSettings(db); err != nil {
 		return err
 	}
@@ -202,6 +203,25 @@ func migrate(db *gorm.DB, cfg config.Config) error {
 
 func applySchemaBaseline(db *gorm.DB) error {
 	return schema.Migrate(db)
+}
+
+// applyConversationSearchTrigramBaseline 尽力为会话标题和消息正文建立 pg_trgm GIN 索引，
+// 以加速中英文子串 LIKE 检索；权限不足或扩展不可用时静默跳过，不阻断服务启动。
+func applyConversationSearchTrigramBaseline(db *gorm.DB) {
+	if err := db.Exec(`CREATE EXTENSION IF NOT EXISTS pg_trgm`).Error; err != nil {
+		log.Printf("postgres conversation search trigram baseline skipped: create pg_trgm extension failed: %v", err)
+		return
+	}
+	statements := []string{
+		`CREATE INDEX IF NOT EXISTS idx_chat_conversations_title_trgm ON chat_conversations USING gin (LOWER(title) gin_trgm_ops)`,
+		`CREATE INDEX IF NOT EXISTS idx_chat_messages_content_trgm ON chat_messages USING gin (LOWER(content) gin_trgm_ops)`,
+	}
+	for _, stmt := range statements {
+		if err := db.Exec(stmt).Error; err != nil {
+			log.Printf("postgres conversation search trigram baseline skipped: %v", err)
+			return
+		}
+	}
 }
 
 func escapeSQLLiteral(input string) string {

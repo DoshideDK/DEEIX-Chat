@@ -43,15 +43,18 @@ type ConversationResponse struct {
 
 // ConversationSearchResultResponse 会话搜索结果 DTO。
 type ConversationSearchResultResponse struct {
-	PublicID     string    `json:"publicID"`
-	ProjectID    string    `json:"projectID"`
-	ProjectName  string    `json:"projectName"`
-	Title        string    `json:"title"`
-	LabelsJSON   string    `json:"labelsJSON"`
-	IsStarred    bool      `json:"isStarred"`
-	MessageCount int       `json:"messageCount"`
-	Status       string    `json:"status"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	PublicID             string    `json:"publicID"`
+	ProjectID            string    `json:"projectID"`
+	ProjectName          string    `json:"projectName"`
+	Title                string    `json:"title"`
+	LabelsJSON           string    `json:"labelsJSON"`
+	IsStarred            bool      `json:"isStarred"`
+	MessageCount         int       `json:"messageCount"`
+	Status               string    `json:"status"`
+	UpdatedAt            time.Time `json:"updatedAt"`
+	MatchSnippet         string    `json:"matchSnippet,omitempty"`
+	MatchMessagePublicID string    `json:"matchMessagePublicID,omitempty"`
+	MatchMessageRole     string    `json:"matchMessageRole,omitempty"`
 }
 
 // ConversationSearchPageResponse 会话搜索的增量分页结果。
@@ -134,15 +137,18 @@ func toConversationSearchResultResponse(item appconversation.ConversationSearchR
 		labelsJSON = "[]"
 	}
 	return ConversationSearchResultResponse{
-		PublicID:     item.Conversation.PublicID,
-		ProjectID:    item.Conversation.ProjectPublicID,
-		ProjectName:  item.Conversation.ProjectName,
-		Title:        item.Conversation.Title,
-		LabelsJSON:   labelsJSON,
-		IsStarred:    item.Conversation.IsStarred,
-		MessageCount: item.Conversation.MessageCount,
-		Status:       item.Conversation.Status,
-		UpdatedAt:    item.Conversation.UpdatedAt,
+		PublicID:             item.Conversation.PublicID,
+		ProjectID:            item.Conversation.ProjectPublicID,
+		ProjectName:          item.Conversation.ProjectName,
+		Title:                item.Conversation.Title,
+		LabelsJSON:           labelsJSON,
+		IsStarred:            item.Conversation.IsStarred,
+		MessageCount:         item.Conversation.MessageCount,
+		Status:               item.Conversation.Status,
+		UpdatedAt:            item.Conversation.UpdatedAt,
+		MatchSnippet:         item.Conversation.SearchMatchSnippet,
+		MatchMessagePublicID: item.Conversation.SearchMatchMessagePublicID,
+		MatchMessageRole:     item.Conversation.SearchMatchMessageRole,
 	}
 }
 

@@ -1,6 +1,6 @@
 import type { ConversationSearchResult } from "@/features/shell/types/navigation";
 import type { ConversationDTO, ConversationSearchResultDTO } from "@/shared/api/conversation-types";
-import { conversationMatchesSearch, normalizeConversationSearchText } from "@/entities/conversation";
+import { conversationMatchesSearch, normalizeConversationSearchQuery } from "@/entities/conversation";
 
 type ConversationSearchResultGroup = {
   key: string;
@@ -22,6 +22,9 @@ export function toConversationSearchResult(
     projectName: item.projectName,
     status: item.status,
     updatedAt: item.updatedAt,
+    matchSnippet: item.matchSnippet?.trim() || undefined,
+    matchMessagePublicID: item.matchMessagePublicID?.trim() || undefined,
+    matchMessageRole: item.matchMessageRole?.trim() || undefined,
   };
 }
 
@@ -30,7 +33,7 @@ export function filterConversationSearchResults(
   query: string,
   { untitled }: { untitled: string },
 ): ConversationSearchResult[] {
-  const normalizedQuery = normalizeConversationSearchText(query);
+  const normalizedQuery = normalizeConversationSearchQuery(query);
   return items
     .filter((item) => conversationMatchesSearch(item, normalizedQuery))
     .map((item) => {

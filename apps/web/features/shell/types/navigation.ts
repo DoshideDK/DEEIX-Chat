@@ -37,6 +37,9 @@ export type ConversationSearchResult = {
   projectName: string;
   status: string;
   updatedAt: string;
+  matchSnippet?: string;
+  matchMessagePublicID?: string;
+  matchMessageRole?: string;
 };
 
 export type SidebarConversationRenameTarget = {

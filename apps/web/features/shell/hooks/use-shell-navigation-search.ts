@@ -11,7 +11,7 @@ import {
 import type { ConversationSearchResult } from "@/features/shell/types/navigation";
 import { searchConversations } from "@/shared/api/conversation";
 import { resolveAccessToken } from "@/shared/auth/resolve-access-token";
-import { normalizeConversationSearchText } from "@/entities/conversation";
+import { normalizeConversationSearchQuery } from "@/entities/conversation";
 import { hasPlatformModifierKey } from "@/shared/lib/platform-shortcuts";
 
 type UseShellNavigationSearchOptions = {
@@ -78,7 +78,7 @@ export function useShellNavigationSearch({
     }
   }, [initialResults, open]);
 
-  const normalizedQuery = normalizeConversationSearchText(query);
+  const normalizedQuery = normalizeConversationSearchQuery(query);
 
   React.useEffect(() => {
     if (!open) {

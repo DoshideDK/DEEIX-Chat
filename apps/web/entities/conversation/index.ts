@@ -26,6 +26,8 @@ export { downloadConversationExport } from "@/entities/conversation/lib/conversa
 export { parseConversationLabelsJSON } from "@/entities/conversation/lib/conversation-labels";
 export {
   conversationMatchesSearch,
+  extractConversationSearchHighlightTerms,
+  normalizeConversationSearchQuery,
   normalizeConversationSearchText,
 } from "@/entities/conversation/lib/conversation-search";
 export {

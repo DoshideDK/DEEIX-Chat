@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { Archive, ArrowDown, ArrowUp, Folder, Maximize2, Minimize2 } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, CircleHelp, Folder, Maximize2, Minimize2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { ArrowRight } from "@/components/animate-ui/icons/arrow-right";
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/command";
 import { SpinnerLabel } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { extractConversationSearchHighlightTerms } from "@/entities/conversation";
 import {
   formatUpdatedAtLabel,
   groupConversationSearchResultsByDate,
@@ -40,25 +41,121 @@ const StreamdownRender = dynamic(
   { ssr: false },
 );
 
+type SearchQuickChip = {
+  id: string;
+  token: string;
+  labelKey:
+    | "searchChipStarred"
+    | "searchChipFromUser"
+    | "searchChipFromAssistant"
+    | "searchChipInTitle"
+    | "searchChipRecent7d"
+    | "searchChipProject"
+    | "searchChipModel";
+  toggleable: boolean;
+};
+
+const SEARCH_QUICK_CHIPS: readonly SearchQuickChip[] = [
+  { id: "starred", token: "is:starred", labelKey: "searchChipStarred", toggleable: true },
+  { id: "from-user", token: "from:user", labelKey: "searchChipFromUser", toggleable: true },
+  { id: "from-assistant", token: "from:assistant", labelKey: "searchChipFromAssistant", toggleable: true },
+  { id: "recent-7d", token: "newer_than:7d", labelKey: "searchChipRecent7d", toggleable: true },
+  { id: "intitle", token: "intitle:", labelKey: "searchChipInTitle", toggleable: false },
+  { id: "project", token: "project:", labelKey: "searchChipProject", toggleable: false },
+  { id: "model", token: "model:", labelKey: "searchChipModel", toggleable: false },
+];
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function HighlightSearchText({
+  text,
+  terms,
+}: {
+  text: string;
+  terms: readonly string[];
+}) {
+  if (!text || terms.length === 0) {
+    return <>{text}</>;
+  }
+  const sortedTerms = [...terms]
+    .filter((term) => term.length > 0)
+    .sort((left, right) => right.length - left.length);
+  if (sortedTerms.length === 0) {
+    return <>{text}</>;
+  }
+
+  const pattern = new RegExp(`(${sortedTerms.map(escapeRegExp).join("|")})`, "gi");
+  const lowerSet = new Set(sortedTerms.map((term) => term.toLocaleLowerCase()));
+  const parts = text.split(pattern);
+
+  return (
+    <>
+      {parts.map((part, index) =>
+        lowerSet.has(part.toLocaleLowerCase()) ? (
+          <mark
+            key={index}
+            className="rounded-[2px] bg-primary/15 px-0.5 font-medium text-foreground"
+          >
+            {part}
+          </mark>
+        ) : (
+          <React.Fragment key={index}>{part}</React.Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+function hasExactSearchToken(query: string, token: string): boolean {
+  const escaped = escapeRegExp(token);
+  return new RegExp(`(?:^|\\s)${escaped}(?=\\s|$)`, "i").test(query);
+}
+
+function applyQuickChipToQuery(query: string, chip: SearchQuickChip): string {
+  if (chip.toggleable) {
+    const escaped = escapeRegExp(chip.token);
+    const pattern = new RegExp(`(?:^|\\s)${escaped}(?=\\s|$)`, "gi");
+    if (pattern.test(query)) {
+      return query.replace(pattern, " ").replace(/\s+/g, " ").trim();
+    }
+    const trimmed = query.trim();
+    return trimmed ? `${trimmed} ${chip.token}` : chip.token;
+  }
+
+  const trimmed = query.trimEnd();
+  if (trimmed.toLocaleLowerCase().endsWith(chip.token.toLocaleLowerCase())) {
+    return query;
+  }
+  return trimmed ? `${trimmed} ${chip.token}` : chip.token;
+}
+
 function NavigationSearchResultItem({
   item,
+  highlightTerms,
   showPreviewPane,
   onPreview,
   onSelect,
 }: {
   item: ConversationSearchResult;
+  highlightTerms: readonly string[];
   showPreviewPane: boolean;
   onPreview: (publicID: string) => void;
   onSelect: (href: string) => void;
 }) {
   const timeT = useTranslations("common.time");
   const navigationT = useTranslations("common.navigation");
+  const hasSnippet = Boolean(item.matchSnippet);
 
   return (
     <CommandItem
       value={item.publicID}
       keywords={[item.publicID]}
-      className="group/search-item h-9 items-center gap-2.5 rounded-md px-2 py-1.5 text-xs select-none data-[selected=true]:bg-accent/60"
+      className={cn(
+        "group/search-item gap-2.5 rounded-md px-2 text-xs select-none data-[selected=true]:bg-accent/60",
+        hasSnippet ? "items-start py-2" : "h-9 items-center py-1.5",
+      )}
       onFocus={showPreviewPane ? () => onPreview(item.publicID) : undefined}
       onPointerMove={showPreviewPane ? () => onPreview(item.publicID) : undefined}
       onSelect={() => onSelect(item.href)}
@@ -66,11 +163,13 @@ function NavigationSearchResultItem({
       <MessageCircleMore
         aria-hidden
         strokeWidth={1.2}
-        className="size-4 shrink-0 text-foreground/55"
+        className={cn("size-4 shrink-0 text-foreground/55", hasSnippet && "mt-0.5")}
       />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-0 truncate font-medium text-foreground">{item.title}</span>
+          <span className="min-w-0 truncate font-medium text-foreground">
+            <HighlightSearchText text={item.title} terms={highlightTerms} />
+          </span>
           {item.projectName ? (
             <Badge
               variant="secondary"
@@ -87,8 +186,18 @@ function NavigationSearchResultItem({
             </span>
           ) : null}
         </div>
+        {item.matchSnippet ? (
+          <p className="mt-0.5 truncate text-[11px] leading-4 text-muted-foreground">
+            {item.matchMessageRole ? (
+              <span className="mr-1 text-foreground/45">
+                {navigationT(item.matchMessageRole === "user" ? "searchRoleUser" : "searchRoleAssistant")}:
+              </span>
+            ) : null}
+            <HighlightSearchText text={item.matchSnippet} terms={highlightTerms} />
+          </p>
+        ) : null}
       </div>
-      <span className="relative flex h-4 min-w-[5.5rem] shrink-0 items-center justify-end">
+      <span className={cn("relative flex h-4 min-w-[5.5rem] shrink-0 items-center justify-end", hasSnippet && "mt-0.5")}>
         <span className="text-[11px] font-normal tabular-nums text-foreground/45 transition-opacity group-hover/search-item:opacity-0 group-data-[selected=true]/search-item:opacity-0">
           {formatUpdatedAtLabel(item.updatedAt, (key, values) => timeT(key, values))}
         </span>
@@ -108,35 +217,65 @@ function NavigationSearchPreview({
   messages,
   loading,
   loadFailed,
+  highlightTerms,
+  matchedMessagePublicID,
   onRetry,
 }: {
   conversationID: string;
   messages: readonly ConversationPreviewMessageDTO[];
   loading: boolean;
   loadFailed: boolean;
+  highlightTerms: readonly string[];
+  matchedMessagePublicID?: string;
   onRetry: () => void;
 }) {
   const navigationT = useTranslations("common.navigation");
   const actionsT = useTranslations("common.actions");
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const scrollFadeRef = useScrollFadeFallbackRef(scrollRef);
+  const matchedMessageElementRef = React.useRef<HTMLDivElement | null>(null);
   const visibleMessages = React.useMemo(
     () => messages.filter((message) => Boolean(message.content.trim() || message.errorMessage.trim())),
     [messages],
   );
+
+  const resolvedMatchedMessageID = React.useMemo(() => {
+    if (highlightTerms.length === 0) {
+      return "";
+    }
+    if (
+      matchedMessagePublicID &&
+      visibleMessages.some((message) => message.publicID === matchedMessagePublicID)
+    ) {
+      return matchedMessagePublicID;
+    }
+    const lowerTerms = highlightTerms.map((term) => term.toLocaleLowerCase());
+    for (let index = visibleMessages.length - 1; index >= 0; index -= 1) {
+      const message = visibleMessages[index];
+      const text = (message?.content || message?.errorMessage || "").toLocaleLowerCase();
+      if (lowerTerms.some((term) => text.includes(term))) {
+        return message?.publicID ?? "";
+      }
+    }
+    return "";
+  }, [highlightTerms, matchedMessagePublicID, visibleMessages]);
 
   React.useEffect(() => {
     if (!conversationID || loading || visibleMessages.length === 0) {
       return;
     }
     const animationFrame = window.requestAnimationFrame(() => {
+      if (resolvedMatchedMessageID && matchedMessageElementRef.current) {
+        matchedMessageElementRef.current.scrollIntoView({ block: "center" });
+        return;
+      }
       const element = scrollRef.current;
       if (element) {
         element.scrollTop = element.scrollHeight;
       }
     });
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [conversationID, loading, visibleMessages]);
+  }, [conversationID, loading, resolvedMatchedMessageID, visibleMessages]);
 
   if (!conversationID) {
     return (
@@ -182,17 +321,25 @@ function NavigationSearchPreview({
         {visibleMessages.map((message) => {
           const content = message.content.trim() || message.errorMessage.trim();
           const isUser = message.role === "user";
+          const isMatched = Boolean(resolvedMatchedMessageID && message.publicID === resolvedMatchedMessageID);
           return (
             <div
               key={message.publicID}
+              ref={isMatched ? matchedMessageElementRef : undefined}
               className={cn("min-w-0", isUser && "ml-auto max-w-[88%]")}
             >
               <div
                 className={cn(
                   "min-w-0 text-sm",
                   isUser && "rounded-lg bg-muted/65 px-3 py-2",
+                  isMatched && "rounded-lg bg-primary/[0.06] px-3 py-2 ring-1 ring-primary/30",
                 )}
               >
+                {isMatched ? (
+                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-primary">
+                    <span>{navigationT("searchMatchedMessageBadge")}</span>
+                  </div>
+                ) : null}
                 <span className="sr-only">
                   {navigationT(isUser ? "searchRoleUser" : "searchRoleAssistant")}: {" "}
                 </span>
@@ -278,8 +425,17 @@ export function NavigationSearch({
   const previewPaneAvailable = showPreviewPane && !isMobile && hasHoverInput;
   const previewPaneEnabled = previewPaneAvailable && previewPaneOpen;
   const scrollRootRef = React.useRef<HTMLDivElement>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const resultScrollFadeRef = useScrollFadeFallbackRef(scrollRootRef);
   const [previewPublicID, setPreviewPublicID] = React.useState("");
+  const highlightTerms = React.useMemo(
+    () => extractConversationSearchHighlightTerms(query),
+    [query],
+  );
+  const activePreviewResult = React.useMemo(
+    () => results.find((item) => item.publicID === previewConversationID),
+    [previewConversationID, results],
+  );
   const resultGroups = React.useMemo(
     () => groupConversationSearchResultsByDate(results, {
       locale,
@@ -293,6 +449,22 @@ export function NavigationSearch({
     rootRef: scrollRootRef,
     onLoadMore,
   });
+
+  const handleQuickChipClick = React.useCallback(
+    (chip: SearchQuickChip) => {
+      const nextQuery = applyQuickChipToQuery(query, chip);
+      onQueryChange(nextQuery);
+      window.requestAnimationFrame(() => {
+        const input = inputRef.current;
+        if (input) {
+          input.focus();
+          const end = nextQuery.length;
+          input.setSelectionRange(end, end);
+        }
+      });
+    },
+    [onQueryChange, query],
+  );
 
   React.useEffect(() => {
     setHasMounted(true);
@@ -342,6 +514,7 @@ export function NavigationSearch({
       )}
     >
       <CommandInput
+        ref={inputRef}
         autoFocus
         maxLength={200}
         value={query}
@@ -351,6 +524,31 @@ export function NavigationSearch({
         wrapperClassName="gap-4 border-b border-border/60 px-4"
         icon={<Search aria-hidden size={18} strokeWidth={1.2} />}
       />
+
+      {showPreviewPane ? (
+        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border/50 px-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {SEARCH_QUICK_CHIPS.map((chip) => {
+            const active = chip.toggleable && hasExactSearchToken(query, chip.token);
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => handleQuickChipClick(chip)}
+                className={cn(
+                  "inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border px-1.5 text-[11px] transition-colors",
+                  active
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-border/60 bg-muted/35 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                )}
+              >
+                <span>{navigationT(chip.labelKey)}</span>
+                <span className="font-mono text-[10px] opacity-60">{chip.token}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <div
         className={cn(
@@ -404,6 +602,7 @@ export function NavigationSearch({
                   <NavigationSearchResultItem
                     key={item.publicID}
                     item={item}
+                    highlightTerms={highlightTerms}
                     showPreviewPane={previewPaneEnabled}
                     onPreview={handlePreview}
                     onSelect={onSelect}
@@ -437,6 +636,8 @@ export function NavigationSearch({
                 messages={previewMessages}
                 loading={previewLoading}
                 loadFailed={previewLoadFailed}
+                highlightTerms={highlightTerms}
+                matchedMessagePublicID={activePreviewResult?.matchMessagePublicID}
                 onRetry={onPreviewRetry}
               />
             </div>
@@ -463,29 +664,52 @@ export function NavigationSearch({
               {navigationT("searchShortcutOpen")}
             </span>
           </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="-mr-1 text-muted-foreground shadow-none"
-                aria-label={navigationT(
-                  previewPaneEnabled ? "searchCompactView" : "searchPreviewView",
-                )}
-                onClick={() => setPreviewPaneOpen((current) => !current)}
-              >
-                {previewPaneEnabled ? (
-                  <Minimize2 aria-hidden className="size-3.5" strokeWidth={1.5} />
-                ) : (
-                  <Maximize2 aria-hidden className="size-3.5" strokeWidth={1.5} />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={6}>
-              {navigationT(previewPaneEnabled ? "searchCompactView" : "searchPreviewView")}
-            </TooltipContent>
-          </Tooltip>
+          <div className="flex items-center gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground shadow-none"
+                  aria-label={navigationT("searchSyntaxHelp")}
+                >
+                  <CircleHelp aria-hidden className="size-3.5" strokeWidth={1.5} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" align="end" sideOffset={6} className="max-w-xs space-y-1 p-2.5 text-[11px] leading-4">
+                <div className="font-medium">{navigationT("searchSyntaxTitle")}</div>
+                <div>• <code className="font-mono">a b</code> — {navigationT("searchSyntaxSpace")}</div>
+                <div>• <code className="font-mono">&quot;a b&quot;</code> — {navigationT("searchSyntaxPhrase")}</div>
+                <div>• <code className="font-mono">-word</code> — {navigationT("searchSyntaxExclude")}</div>
+                <div>• <code className="font-mono">a OR b</code> — {navigationT("searchSyntaxOr")}</div>
+                <div className="pt-0.5 text-muted-foreground">{navigationT("searchSyntaxQualifiers")}</div>
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="-mr-1 text-muted-foreground shadow-none"
+                  aria-label={navigationT(
+                    previewPaneEnabled ? "searchCompactView" : "searchPreviewView",
+                  )}
+                  onClick={() => setPreviewPaneOpen((current) => !current)}
+                >
+                  {previewPaneEnabled ? (
+                    <Minimize2 aria-hidden className="size-3.5" strokeWidth={1.5} />
+                  ) : (
+                    <Maximize2 aria-hidden className="size-3.5" strokeWidth={1.5} />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={6}>
+                {navigationT(previewPaneEnabled ? "searchCompactView" : "searchPreviewView")}
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </div>
       ) : null}
     </CommandDialog>
