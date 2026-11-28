@@ -262,19 +262,26 @@ func (s *Service) RecordSendMessageBilling(
 	return usageLedger, nil
 }
 
-// scheduleConversationMetadataAfterBilling 仅在主调用完成计费后安排标题与标签生成。
+// scheduleConversationMetadataAfterBilling 仅在主调用完成且 AI 回复成功后安排标题与标签生成。
 func (s *Service) scheduleConversationMetadataAfterBilling(ctx context.Context, input SendMessageBillingInput) {
 	if input.Conversation == nil || input.Result == nil || input.Result.MetadataRefreshHint != conversationMetadataRefreshPending {
 		return
 	}
-	if strings.TrimSpace(input.Result.UserMessage.RunID) != strings.TrimSpace(input.ClientRunID) {
+	if !isAssistantReplyCompletedForMetadata(input.Result.AssistantMessage) {
+		return
+	}
+	resultRunID := strings.TrimSpace(input.Result.AssistantMessage.RunID)
+	if resultRunID == "" {
+		resultRunID = strings.TrimSpace(input.Result.UserMessage.RunID)
+	}
+	if resultRunID != strings.TrimSpace(input.ClientRunID) {
 		return
 	}
 	conversation := *input.Conversation
 	if platformModelName := strings.TrimSpace(input.Result.PlatformModelName); platformModelName != "" {
 		conversation.Model = platformModelName
 	}
-	s.maybeGenerateConversationMetadataAsync(ctx, conversation, input.Result.UserMessage)
+	s.maybeGenerateConversationMetadataAsync(ctx, conversation, input.Result.UserMessage, input.Result.AssistantMessage)
 }
 
 // markUsageAuthorizationForReconciliation 将已产生上游费用的结算失败转为保守阻断状态。

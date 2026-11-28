@@ -34,8 +34,9 @@ func (s *initialFallbackTitleRepositoryStub) UpdateConversationMetadata(
 
 func TestBuildConversationMetadataMessagesTruncatesToBudget(t *testing.T) {
 	userMsg := model.Message{Content: strings.Repeat("用户输入内容", 6000)}
+	assistantMsg := model.Message{Content: strings.Repeat("助手回复内容", 6000), Status: "success"}
 
-	got := buildConversationMetadataMessages(userMsg)
+	got := buildConversationMetadataMessages(userMsg, assistantMsg)
 
 	if tokens := tokenestimate.Estimate(got); tokens > conversationMetadataMessageMaxTokens {
 		t.Fatalf("metadata messages exceeded budget: got %d, want <= %d", tokens, conversationMetadataMessageMaxTokens)
@@ -47,21 +48,47 @@ func TestBuildConversationMetadataMessagesTruncatesToBudget(t *testing.T) {
 		}
 		t.Fatalf("expected metadata messages to keep leading user content, got %q", got[:previewEnd])
 	}
+	if !strings.Contains(got, "\n\nassistant:\n") {
+		t.Fatal("expected metadata messages to keep assistant reply within budget")
+	}
 	if !strings.Contains(got, "[truncated]") {
 		t.Fatal("expected metadata messages to mark truncated content")
 	}
 }
 
-func TestBuildConversationMetadataMessagesUsesOnlyUserMessage(t *testing.T) {
+func TestBuildConversationMetadataMessagesIncludesFirstTurnUserAndAssistant(t *testing.T) {
 	userMsg := model.Message{Content: "帮我设计一套灰度发布方案"}
+	assistantMsg := model.Message{Content: "可以按流量比例分阶段切流并配合核心指标自动回滚。", Status: "success"}
 
-	got := buildConversationMetadataMessages(userMsg)
+	got := buildConversationMetadataMessages(userMsg, assistantMsg)
 
 	if !strings.Contains(got, "user:\n帮我设计一套灰度发布方案") {
 		t.Fatalf("expected metadata messages to include user bubble, got %q", got)
 	}
+	if !strings.Contains(got, "assistant:\n可以按流量比例分阶段切流并配合核心指标自动回滚。") {
+		t.Fatalf("expected metadata messages to include assistant reply, got %q", got)
+	}
+}
+
+func TestBuildConversationMetadataMessagesSkipsIncompleteAssistantReply(t *testing.T) {
+	userMsg := model.Message{Content: "帮我设计一套灰度发布方案"}
+	assistantMsg := model.Message{Content: "部分生成内容", Status: "canceled"}
+
+	got := buildConversationMetadataMessages(userMsg, assistantMsg)
+
 	if strings.Contains(got, "assistant:") {
-		t.Fatalf("expected metadata messages to exclude assistant content, got %q", got)
+		t.Fatalf("expected incomplete assistant reply to be excluded, got %q", got)
+	}
+}
+
+func TestBuildConversationMetadataMessagesAllowsAssistantOnlyContent(t *testing.T) {
+	userMsg := model.Message{Content: ""}
+	assistantMsg := model.Message{Content: "这张截图显示的是数据库连接池耗尽告警。", Status: "success"}
+
+	got := buildConversationMetadataMessages(userMsg, assistantMsg)
+
+	if got != "assistant:\n这张截图显示的是数据库连接池耗尽告警。" {
+		t.Fatalf("expected assistant-only metadata content, got %q", got)
 	}
 }
 
@@ -214,37 +241,57 @@ func TestFallbackTitleSettlementOnlyRunsForCanceledGeneration(t *testing.T) {
 }
 
 func TestBuildConversationMetadataMessagesEmptyWhenNoText(t *testing.T) {
-	got := buildConversationMetadataMessages(model.Message{})
+	got := buildConversationMetadataMessages(model.Message{}, model.Message{Status: "success"})
 	if got != "" {
 		t.Fatalf("expected no metadata prompt body for empty messages, got %q", got)
 	}
 }
 
 func TestConversationMetadataRefreshHint(t *testing.T) {
+	completedAssistant := model.Message{Content: "好的，我们来整理。", Status: "success"}
 	cases := []struct {
 		name               string
 		conversation       model.Conversation
 		userMsg            model.Message
+		assistantMsg       model.Message
 		autoGenerateLabels bool
 		want               string
 	}{
 		{
+			name:               "not needed when assistant reply is not completed",
+			conversation:       model.Conversation{Title: "新对话", LabelsJSON: "[]"},
+			userMsg:            model.Message{Content: "帮我整理本周项目计划"},
+			assistantMsg:       model.Message{Status: "canceled"},
+			autoGenerateLabels: true,
+			want:               conversationMetadataRefreshNotNeeded,
+		},
+		{
 			name:               "not needed when title and labels already exist",
 			conversation:       model.Conversation{Title: "已有标题", LabelsJSON: `["技术"]`},
 			userMsg:            model.Message{Content: "新的问题"},
+			assistantMsg:       completedAssistant,
 			autoGenerateLabels: true,
 			want:               conversationMetadataRefreshNotNeeded,
 		},
 		{
 			name:               "skip when no titleable text",
 			conversation:       model.Conversation{Title: "新对话", LabelsJSON: "[]"},
+			assistantMsg:       model.Message{Status: "success"},
 			autoGenerateLabels: true,
 			want:               conversationMetadataRefreshNoContent,
+		},
+		{
+			name:               "pending when only completed assistant reply has text",
+			conversation:       model.Conversation{Title: "新对话", LabelsJSON: "[]"},
+			assistantMsg:       completedAssistant,
+			autoGenerateLabels: true,
+			want:               conversationMetadataRefreshPending,
 		},
 		{
 			name:               "pending when metadata needed and text exists",
 			conversation:       model.Conversation{Title: "新对话", LabelsJSON: "[]"},
 			userMsg:            model.Message{Content: "帮我整理本周项目计划"},
+			assistantMsg:       completedAssistant,
 			autoGenerateLabels: true,
 			want:               conversationMetadataRefreshPending,
 		},
@@ -252,6 +299,7 @@ func TestConversationMetadataRefreshHint(t *testing.T) {
 			name:               "not needed when only empty labels are disabled",
 			conversation:       model.Conversation{Title: "已有标题", LabelsJSON: "[]"},
 			userMsg:            model.Message{Content: "帮我整理本周项目计划"},
+			assistantMsg:       completedAssistant,
 			autoGenerateLabels: false,
 			want:               conversationMetadataRefreshNotNeeded,
 		},
@@ -259,6 +307,7 @@ func TestConversationMetadataRefreshHint(t *testing.T) {
 			name:               "pending for fallback title when labels are disabled",
 			conversation:       model.Conversation{Title: "新对话", LabelsJSON: "[]"},
 			userMsg:            model.Message{Content: "帮我整理本周项目计划"},
+			assistantMsg:       completedAssistant,
 			autoGenerateLabels: false,
 			want:               conversationMetadataRefreshPending,
 		},
@@ -266,7 +315,7 @@ func TestConversationMetadataRefreshHint(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := conversationMetadataRefreshHint(tc.conversation, tc.userMsg, tc.autoGenerateLabels)
+			got := conversationMetadataRefreshHint(tc.conversation, tc.userMsg, tc.assistantMsg, tc.autoGenerateLabels)
 			if got != tc.want {
 				t.Fatalf("unexpected metadata refresh hint: got %q, want %q", got, tc.want)
 			}

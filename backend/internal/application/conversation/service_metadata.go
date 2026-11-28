@@ -95,7 +95,15 @@ func (p conversationMetadataGenerationPlan) shouldRun() bool {
 	return p.replaceTitle || p.generateLabels
 }
 
-func (s *Service) maybeGenerateConversationMetadataAsync(ctx context.Context, conversation model.Conversation, userMsg model.Message) {
+func (s *Service) maybeGenerateConversationMetadataAsync(
+	ctx context.Context,
+	conversation model.Conversation,
+	userMsg model.Message,
+	assistantMsg model.Message,
+) {
+	if !isAssistantReplyCompletedForMetadata(assistantMsg) {
+		return
+	}
 	if !shouldAutoReplaceConversationTitle(conversation.Title) && !conversationLabelsEligibleForAutoGeneration(conversation) {
 		return
 	}
@@ -110,7 +118,7 @@ func (s *Service) maybeGenerateConversationMetadataAsync(ctx context.Context, co
 
 		s.persistConversationFallbackTitle(asyncCtx, conversation, userMsg)
 
-		if _, err := s.generateConversationMetadata(asyncCtx, conversation, userMsg, plan); err != nil && s.logger != nil {
+		if _, err := s.generateConversationMetadata(asyncCtx, conversation, userMsg, assistantMsg, plan); err != nil && s.logger != nil {
 			if errors.Is(err, ErrInvalidConversationTitle) {
 				s.logger.Info("conversation_metadata_skipped",
 					zap.Uint("conversation_id", conversation.ID),
@@ -132,10 +140,11 @@ func (s *Service) generateConversationMetadata(
 	ctx context.Context,
 	conversation model.Conversation,
 	userMsg model.Message,
+	assistantMsg model.Message,
 	plan conversationMetadataGenerationPlan,
 ) (*model.Conversation, error) {
 	cfg := s.cfg.Snapshot()
-	messages := buildConversationMetadataMessages(userMsg)
+	messages := buildConversationMetadataMessages(userMsg, assistantMsg)
 	hasTitleableMessages := strings.TrimSpace(messages) != ""
 
 	var titleErr error
@@ -144,7 +153,11 @@ func (s *Service) generateConversationMetadata(
 
 	shouldReplaceTitle := plan.replaceTitle
 	shouldGenerateTitle := plan.generateTitle
-	fallbackTitle := conversationTitleFromFirstUserMessage(userMsg.Content)
+	userFallbackTitle := conversationTitleFromFirstUserMessage(userMsg.Content)
+	fallbackTitle := userFallbackTitle
+	if fallbackTitle == "" && isAssistantReplyCompletedForMetadata(assistantMsg) {
+		fallbackTitle = conversationTitleFromFirstUserMessage(assistantMsg.Content)
+	}
 
 	if shouldGenerateTitle && !hasTitleableMessages {
 		titleErr = ErrInvalidConversationTitle
@@ -182,11 +195,11 @@ func (s *Service) generateConversationMetadata(
 				// 上游费用已经产生但账单未落地时立即终止后续辅助调用，避免继续扩大待核对金额。
 				return nil, err
 			}
-			title := resolveConversationMetadataTitle(shouldReplaceTitle, sanitizeGeneratedConversationTitle(parseGeneratedConversationTitle(out.Text)), userMsg.Content)
+			title := resolveConversationMetadataTitle(shouldReplaceTitle, sanitizeGeneratedConversationTitle(parseGeneratedConversationTitle(out.Text)), fallbackTitle)
 			if title != "" {
 				updated, err = s.repo.UpdateConversationMetadata(ctx, conversation.ID, repository.ConversationMetadataPatch{
 					Title:             title,
-					ReplaceableTitles: []string{fallbackTitle},
+					ReplaceableTitles: []string{userFallbackTitle},
 				})
 				if err != nil {
 					titleErr = fmt.Errorf("update conversation title metadata: %w", err)
@@ -386,24 +399,63 @@ func (s *Service) UpdateConversationLabels(
 	return updated, nil
 }
 
-func buildConversationMetadataMessages(userMsg model.Message) string {
-	var sb strings.Builder
-	if content := strings.TrimSpace(userMsg.Content); content != "" {
-		sb.WriteString("user:\n")
-		sb.WriteString(content)
+func isAssistantReplyCompletedForMetadata(msg model.Message) bool {
+	switch strings.TrimSpace(strings.ToLower(msg.Status)) {
+	case "success", "completed":
+		return true
+	default:
+		return false
 	}
-	return truncateByEstimatedTokens(strings.TrimSpace(sb.String()), conversationMetadataMessageMaxTokens)
+}
+
+func buildConversationMetadataMessages(userMsg model.Message, assistantMsg model.Message) string {
+	userContent := strings.TrimSpace(userMsg.Content)
+	assistantContent := ""
+	if isAssistantReplyCompletedForMetadata(assistantMsg) {
+		assistantContent = strings.TrimSpace(assistantMsg.Content)
+	}
+
+	userBlock := ""
+	if userContent != "" {
+		userBlock = "user:\n" + userContent
+	}
+	assistantBlock := ""
+	if assistantContent != "" {
+		assistantBlock = "assistant:\n" + assistantContent
+	}
+
+	if userBlock == "" {
+		return truncateByEstimatedTokens(assistantBlock, conversationMetadataMessageMaxTokens)
+	}
+	if assistantBlock == "" {
+		return truncateByEstimatedTokens(userBlock, conversationMetadataMessageMaxTokens)
+	}
+
+	combined := userBlock + "\n\n" + assistantBlock
+	if tokenestimate.Estimate(combined) <= conversationMetadataMessageMaxTokens {
+		return combined
+	}
+
+	userBudget := conversationMetadataMessageMaxTokens * 3 / 5
+	assistantBudget := conversationMetadataMessageMaxTokens - userBudget
+	truncatedUser := truncateByEstimatedTokens(userBlock, userBudget)
+	truncatedAssistant := truncateByEstimatedTokens(assistantBlock, assistantBudget)
+	return truncateByEstimatedTokens(truncatedUser+"\n\n"+truncatedAssistant, conversationMetadataMessageMaxTokens)
 }
 
 func conversationMetadataRefreshHint(
 	conversation model.Conversation,
 	userMsg model.Message,
+	assistantMsg model.Message,
 	autoGenerateLabels bool,
 ) string {
+	if !isAssistantReplyCompletedForMetadata(assistantMsg) {
+		return conversationMetadataRefreshNotNeeded
+	}
 	if !shouldGenerateConversationMetadata(conversation, autoGenerateLabels) {
 		return conversationMetadataRefreshNotNeeded
 	}
-	if strings.TrimSpace(buildConversationMetadataMessages(userMsg)) == "" {
+	if strings.TrimSpace(buildConversationMetadataMessages(userMsg, assistantMsg)) == "" {
 		return conversationMetadataRefreshNoContent
 	}
 	return conversationMetadataRefreshPending
@@ -413,12 +465,16 @@ func (s *Service) resolveConversationMetadataRefreshHint(
 	ctx context.Context,
 	conversation model.Conversation,
 	userMsg model.Message,
+	assistantMsg model.Message,
 ) string {
+	if !isAssistantReplyCompletedForMetadata(assistantMsg) {
+		return conversationMetadataRefreshNotNeeded
+	}
 	autoGenerateLabels := true
 	if !shouldAutoReplaceConversationTitle(conversation.Title) && conversationLabelsEligibleForAutoGeneration(conversation) {
 		autoGenerateLabels = s.autoGenerateConversationLabelsEnabled(ctx, conversation.UserID)
 	}
-	return conversationMetadataRefreshHint(conversation, userMsg, autoGenerateLabels)
+	return conversationMetadataRefreshHint(conversation, userMsg, assistantMsg, autoGenerateLabels)
 }
 
 func buildConversationTitleMessages(messages []model.Message) string {

@@ -162,8 +162,8 @@ func (s *Service) completeCanceledMediaGeneration(input canceledMediaGenerationI
 	input.AssistantMessage.ErrorCode = errorCode
 	input.AssistantMessage.ErrorMessage = errorMessage
 
-	if input.MetadataRefreshHint == "" && input.Conversation != nil {
-		input.MetadataRefreshHint = s.resolveConversationMetadataRefreshHint(persistCtx, *input.Conversation, *input.UserMessage)
+	if input.MetadataRefreshHint == "" {
+		input.MetadataRefreshHint = conversationMetadataRefreshNotNeeded
 	}
 	return &SendMessageResult{
 		UserMessage:         *input.UserMessage,
