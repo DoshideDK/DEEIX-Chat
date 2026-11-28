@@ -71,7 +71,7 @@ func openAutoSyncTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func TestAutoSyncMirrorsAndSkipsUnchangedSnapshot(t *testing.T) {
+func TestAutoSyncBeforeModelSelectorMirrorsAndSkipsUnchangedSnapshot(t *testing.T) {
 	db := openAutoSyncTestDB(t)
 	ctx := context.Background()
 	const encryptionKey = "test-data-encryption-key-32-bytes"
@@ -108,12 +108,15 @@ func TestAutoSyncMirrorsAndSkipsUnchangedSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateUpstream() error = %v", err)
 	}
-	if !created.AutoSync {
-		t.Fatalf("expected created upstream AutoSync = true")
-	}
 
-	// 首次同步：应同步目录并镜像创建平台模型和路由绑定。
-	service.runAutoSyncCycle(ctx)
+	// 打开模型选择器（ListActiveModels）：自动同步并直接返回镜像后的最新模型列表。
+	activeModels, err := service.ListActiveModels(ctx, 0)
+	if err != nil {
+		t.Fatalf("ListActiveModels() error = %v", err)
+	}
+	if len(activeModels) != 2 {
+		t.Fatalf("expected 2 active models from selector, got %d", len(activeModels))
+	}
 
 	var upstreamModels []models.LLMUpstreamModel
 	if err := db.Where("upstream_id = ?", created.ID).Order("upstream_model_name ASC").Find(&upstreamModels).Error; err != nil {
@@ -123,30 +126,12 @@ func TestAutoSyncMirrorsAndSkipsUnchangedSnapshot(t *testing.T) {
 		t.Fatalf("expected 2 upstream models, got %d", len(upstreamModels))
 	}
 
-	var platformModels []models.LLMPlatformModel
-	if err := db.Order("name ASC").Find(&platformModels).Error; err != nil {
-		t.Fatalf("query platform models: %v", err)
-	}
-	if len(platformModels) != 2 || platformModels[0].Name != "gpt-4.1" || platformModels[1].Name != "gpt-4o" {
-		t.Fatalf("unexpected platform models: %+v", platformModels)
-	}
-
-	var routeCount int64
-	if err := db.Model(&models.LLMPlatformModelRoute{}).Count(&routeCount).Error; err != nil {
-		t.Fatalf("count routes: %v", err)
-	}
-	if routeCount < 2 {
-		t.Fatalf("expected at least 2 mirrored routes, got %d", routeCount)
-	}
-
-	// 记录上次同步后的时间戳，强制触发第二次同步（远端模型未变化）。
+	// 再次打开模型选择器（远端模型未变化）：指纹一致，跳过数据库写入。
 	firstUpdatedAt := upstreamModels[0].UpdatedAt
-	service.autoSyncMu.Lock()
-	service.autoSyncStates[created.ID].nextRunAt = time.Now().Add(-time.Second)
-	service.autoSyncMu.Unlock()
-
 	time.Sleep(15 * time.Millisecond)
-	service.runAutoSyncCycle(ctx)
+	if _, err := service.ListActiveModels(ctx, 0); err != nil {
+		t.Fatalf("second ListActiveModels() error = %v", err)
+	}
 
 	var afterSkip models.LLMUpstreamModel
 	if err := db.First(&afterSkip, upstreamModels[0].ID).Error; err != nil {
@@ -156,16 +141,26 @@ func TestAutoSyncMirrorsAndSkipsUnchangedSnapshot(t *testing.T) {
 		t.Fatalf("expected unchanged snapshot to skip DB write, updatedAt changed from %v to %v", firstUpdatedAt, afterSkip.UpdatedAt)
 	}
 
-	// 远端移除 gpt-4o，新增 gpt-4.1-mini：旧模型停用，新模型自动镜像绑定。
+	// 远端移除 gpt-4o，新增 gpt-4.1-mini：再次打开模型选择器自动停用旧模型、镜像新增模型并即时生效。
 	gateway.setResult([]llm.ModelItem{
 		{ID: "gpt-4.1", OwnedBy: "openai"},
 		{ID: "gpt-4.1-mini", OwnedBy: "openai"},
 	}, nil)
-	service.autoSyncMu.Lock()
-	service.autoSyncStates[created.ID].nextRunAt = time.Now().Add(-time.Second)
-	service.autoSyncMu.Unlock()
 
-	service.runAutoSyncCycle(ctx)
+	activeModels, err = service.ListActiveModels(ctx, 0)
+	if err != nil {
+		t.Fatalf("ListActiveModels() after remote change error = %v", err)
+	}
+	if len(activeModels) != 2 {
+		t.Fatalf("expected 2 active models after mirror update, got %d", len(activeModels))
+	}
+	names := map[string]bool{}
+	for _, m := range activeModels {
+		names[m.PlatformModelName] = true
+	}
+	if !names["gpt-4.1"] || !names["gpt-4.1-mini"] || names["gpt-4o"] {
+		t.Fatalf("expected selector models {gpt-4.1, gpt-4.1-mini}, got %v", names)
+	}
 
 	var removedModel models.LLMUpstreamModel
 	if err := db.Where("upstream_id = ? AND upstream_model_name = ?", created.ID, "gpt-4o").First(&removedModel).Error; err != nil {
@@ -175,39 +170,16 @@ func TestAutoSyncMirrorsAndSkipsUnchangedSnapshot(t *testing.T) {
 		t.Fatalf("expected removed model status = inactive, got %q", removedModel.Status)
 	}
 
-	var addedPlatform models.LLMPlatformModel
-	if err := db.Where("name = ?", "gpt-4.1-mini").First(&addedPlatform).Error; err != nil {
-		t.Fatalf("expected new model gpt-4.1-mini mirrored to platform models: %v", err)
-	}
-
-	// 远端返回空列表：自动同步应跳过，不应停用已有模型。
+	// 远端临时返回空列表：跳过，不应停用已有模型。
 	gateway.setResult([]llm.ModelItem{}, nil)
-	service.autoSyncMu.Lock()
-	service.autoSyncStates[created.ID].nextRunAt = time.Now().Add(-time.Second)
-	service.autoSyncMu.Unlock()
-
-	service.runAutoSyncCycle(ctx)
-
+	if _, err := service.ListActiveModels(ctx, 0); err != nil {
+		t.Fatalf("ListActiveModels() on empty remote error = %v", err)
+	}
 	var keptModel models.LLMUpstreamModel
 	if err := db.Where("upstream_id = ? AND upstream_model_name = ?", created.ID, "gpt-4.1").First(&keptModel).Error; err != nil {
 		t.Fatalf("query kept model: %v", err)
 	}
 	if keptModel.Status != "active" {
 		t.Fatalf("expected empty remote list not to inactivate existing model, got %q", keptModel.Status)
-	}
-}
-
-func TestAutoSyncBackoffCapsAtMax(t *testing.T) {
-	if got := autoSyncBackoff(1); got != 5*time.Minute {
-		t.Fatalf("backoff(1) = %v, want 5m", got)
-	}
-	if got := autoSyncBackoff(2); got != 10*time.Minute {
-		t.Fatalf("backoff(2) = %v, want 10m", got)
-	}
-	if got := autoSyncBackoff(3); got != 20*time.Minute {
-		t.Fatalf("backoff(3) = %v, want 20m", got)
-	}
-	if got := autoSyncBackoff(10); got != time.Hour {
-		t.Fatalf("backoff(10) = %v, want 1h", got)
 	}
 }

@@ -14,122 +14,69 @@ import (
 )
 
 const (
-	autoSyncStartupDelay       = 15 * time.Second
-	autoSyncTickInterval       = time.Minute
-	autoSyncDefaultInterval    = 5 * time.Minute
-	autoSyncMaxBackoff         = time.Hour
-	autoSyncPerUpstreamTimeout = 30 * time.Second
-	autoSyncMaxConcurrency     = 3
+	autoSyncPerUpstreamTimeout = 8 * time.Second
+	autoSyncMaxConcurrency     = 4
 )
-
-type autoSyncUpstreamState struct {
-	lastFingerprint     string
-	nextRunAt           time.Time
-	consecutiveFailures int
-	inFlight            bool
-}
-
-func (s *Service) ensureAutoSyncWakeCh() chan struct{} {
-	s.autoSyncMu.Lock()
-	defer s.autoSyncMu.Unlock()
-	if s.autoSyncWakeCh == nil {
-		s.autoSyncWakeCh = make(chan struct{}, 1)
-	}
-	return s.autoSyncWakeCh
-}
-
-func (s *Service) resetAutoSyncState(upstreamID uint) {
-	s.autoSyncMu.Lock()
-	defer s.autoSyncMu.Unlock()
-	if s.autoSyncStates == nil {
-		s.autoSyncStates = make(map[uint]*autoSyncUpstreamState)
-	}
-	if state, ok := s.autoSyncStates[upstreamID]; ok {
-		state.lastFingerprint = ""
-		state.nextRunAt = time.Time{}
-		state.consecutiveFailures = 0
-		return
-	}
-	s.autoSyncStates[upstreamID] = &autoSyncUpstreamState{}
-}
 
 func (s *Service) invalidateAutoSyncFingerprint(upstreamID uint) {
 	s.autoSyncMu.Lock()
 	defer s.autoSyncMu.Unlock()
-	if state, ok := s.autoSyncStates[upstreamID]; ok {
-		state.lastFingerprint = ""
-	}
+	delete(s.autoSyncFingerprints, upstreamID)
 }
 
-func (s *Service) clearAutoSyncState(upstreamID uint) {
+func (s *Service) getAutoSyncFingerprint(upstreamID uint) string {
+	s.autoSyncMu.RLock()
+	defer s.autoSyncMu.RUnlock()
+	return s.autoSyncFingerprints[upstreamID]
+}
+
+func (s *Service) setAutoSyncFingerprint(upstreamID uint, fingerprint string) {
 	s.autoSyncMu.Lock()
 	defer s.autoSyncMu.Unlock()
-	if state, ok := s.autoSyncStates[upstreamID]; ok && !state.inFlight {
-		delete(s.autoSyncStates, upstreamID)
+	if s.autoSyncFingerprints == nil {
+		s.autoSyncFingerprints = make(map[uint]string)
+	}
+	s.autoSyncFingerprints[upstreamID] = fingerprint
+}
+
+func (s *Service) pruneAutoSyncFingerprints(activeIDs map[uint]struct{}) {
+	s.autoSyncMu.Lock()
+	defer s.autoSyncMu.Unlock()
+	for id := range s.autoSyncFingerprints {
+		if _, ok := activeIDs[id]; !ok {
+			delete(s.autoSyncFingerprints, id)
+		}
 	}
 }
 
-func (s *Service) triggerAutoSyncUpstream(upstreamID uint) {
-	s.autoSyncMu.Lock()
-	if s.autoSyncStates == nil {
-		s.autoSyncStates = make(map[uint]*autoSyncUpstreamState)
+func autoSyncFingerprint(items []llm.ModelItem, compatible string, protocolDefaultsJSON string) string {
+	snapshotID := remoteModelsSnapshotID(items)
+	sum := sha256.Sum256([]byte(
+		snapshotID + "|" + strings.TrimSpace(compatible) + "|" + strings.TrimSpace(protocolDefaultsJSON),
+	))
+	return fmt.Sprintf("%x", sum)
+}
+
+// SyncAutoSyncUpstreams 在加载模型选择器前按需同步所有勾选了「自动同步」的活跃渠道。
+// 多个并发请求通过 singleflight 合并为一次执行；单个渠道失败或超时不影响模型列表返回。
+func (s *Service) SyncAutoSyncUpstreams(ctx context.Context) {
+	if ctx == nil || ctx.Err() != nil || s.repo == nil || s.llmClient == nil {
+		return
 	}
-	state, ok := s.autoSyncStates[upstreamID]
-	if !ok {
-		state = &autoSyncUpstreamState{}
-		s.autoSyncStates[upstreamID] = state
-	}
-	state.nextRunAt = time.Time{}
-	if s.autoSyncWakeCh == nil {
-		s.autoSyncWakeCh = make(chan struct{}, 1)
-	}
-	wakeCh := s.autoSyncWakeCh
-	s.autoSyncMu.Unlock()
+
+	resultCh := s.autoSyncRequests.DoChan("auto_sync_all", func() (any, error) {
+		syncCtx := context.WithoutCancel(ctx)
+		s.syncAllAutoSyncUpstreams(syncCtx)
+		return struct{}{}, nil
+	})
 
 	select {
-	case wakeCh <- struct{}{}:
-	default:
+	case <-ctx.Done():
+	case <-resultCh:
 	}
 }
 
-// StartAutoSyncWorker 启动单个轻量后台协程，定期镜像已开启自动同步的上游模型目录。
-func (s *Service) StartAutoSyncWorker(ctx context.Context) {
-	if ctx == nil || s.repo == nil || s.llmClient == nil {
-		return
-	}
-	wakeCh := s.ensureAutoSyncWakeCh()
-	go func() {
-		startupTimer := time.NewTimer(autoSyncStartupDelay)
-		select {
-		case <-ctx.Done():
-			startupTimer.Stop()
-			return
-		case <-wakeCh:
-			startupTimer.Stop()
-		case <-startupTimer.C:
-		}
-
-		s.runAutoSyncCycle(ctx)
-
-		ticker := time.NewTicker(autoSyncTickInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-wakeCh:
-				s.runAutoSyncCycle(ctx)
-			case <-ticker.C:
-				s.runAutoSyncCycle(ctx)
-			}
-		}
-	}()
-}
-
-func (s *Service) runAutoSyncCycle(ctx context.Context) {
-	if ctx.Err() != nil {
-		return
-	}
+func (s *Service) syncAllAutoSyncUpstreams(ctx context.Context) {
 	upstreams, err := s.repo.ListAutoSyncUpstreams(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -138,20 +85,23 @@ func (s *Service) runAutoSyncCycle(ctx context.Context) {
 		return
 	}
 
-	now := time.Now()
-	due := s.selectDueAutoSyncUpstreams(upstreams, now)
-	if len(due) == 0 {
+	activeIDs := make(map[uint]struct{}, len(upstreams))
+	for _, up := range upstreams {
+		activeIDs[up.ID] = struct{}{}
+	}
+	s.pruneAutoSyncFingerprints(activeIDs)
+
+	if len(upstreams) == 0 {
 		return
 	}
 
 	sem := make(chan struct{}, autoSyncMaxConcurrency)
 	var wg sync.WaitGroup
-	for _, up := range due {
+	for _, up := range upstreams {
 		upstream := up
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer s.finishAutoSyncInFlight(upstream.ID)
 			select {
 			case sem <- struct{}{}:
 				defer func() { <-sem }()
@@ -164,143 +114,12 @@ func (s *Service) runAutoSyncCycle(ctx context.Context) {
 	wg.Wait()
 }
 
-func (s *Service) selectDueAutoSyncUpstreams(upstreams []domainchannel.Upstream, now time.Time) []domainchannel.Upstream {
-	s.autoSyncMu.Lock()
-	defer s.autoSyncMu.Unlock()
-
-	if len(upstreams) == 0 {
-		for id, state := range s.autoSyncStates {
-			if !state.inFlight {
-				delete(s.autoSyncStates, id)
-			}
-		}
-		return nil
-	}
-
-	if s.autoSyncStates == nil {
-		s.autoSyncStates = make(map[uint]*autoSyncUpstreamState, len(upstreams))
-	}
-
-	activeIDs := make(map[uint]struct{}, len(upstreams))
-	due := make([]domainchannel.Upstream, 0, len(upstreams))
-	for _, up := range upstreams {
-		activeIDs[up.ID] = struct{}{}
-		state, ok := s.autoSyncStates[up.ID]
-		if !ok {
-			state = &autoSyncUpstreamState{}
-			s.autoSyncStates[up.ID] = state
-		}
-		if state.inFlight {
-			continue
-		}
-		if state.nextRunAt.IsZero() || !now.Before(state.nextRunAt) {
-			state.inFlight = true
-			due = append(due, up)
-		}
-	}
-
-	for id, state := range s.autoSyncStates {
-		if _, ok := activeIDs[id]; !ok && !state.inFlight {
-			delete(s.autoSyncStates, id)
-		}
-	}
-	return due
-}
-
-func (s *Service) finishAutoSyncInFlight(upstreamID uint) {
-	s.autoSyncMu.Lock()
-	defer s.autoSyncMu.Unlock()
-	if state, ok := s.autoSyncStates[upstreamID]; ok {
-		state.inFlight = false
-	}
-}
-
-func (s *Service) getAutoSyncFingerprint(upstreamID uint) string {
-	s.autoSyncMu.Lock()
-	defer s.autoSyncMu.Unlock()
-	if state, ok := s.autoSyncStates[upstreamID]; ok {
-		return state.lastFingerprint
-	}
-	return ""
-}
-
-func (s *Service) recordAutoSyncSuccess(upstreamID uint, fingerprint string) {
-	s.autoSyncMu.Lock()
-	defer s.autoSyncMu.Unlock()
-	if s.autoSyncStates == nil {
-		s.autoSyncStates = make(map[uint]*autoSyncUpstreamState)
-	}
-	state, ok := s.autoSyncStates[upstreamID]
-	if !ok {
-		state = &autoSyncUpstreamState{}
-		s.autoSyncStates[upstreamID] = state
-	}
-	state.lastFingerprint = fingerprint
-	state.consecutiveFailures = 0
-	state.nextRunAt = time.Now().Add(autoSyncDefaultInterval)
-}
-
-func (s *Service) recordAutoSyncSkipped(upstreamID uint) {
-	s.autoSyncMu.Lock()
-	defer s.autoSyncMu.Unlock()
-	if state, ok := s.autoSyncStates[upstreamID]; ok {
-		state.nextRunAt = time.Now().Add(autoSyncDefaultInterval)
-	}
-}
-
-func (s *Service) recordAutoSyncFailure(upstreamID uint, err error) {
-	s.autoSyncMu.Lock()
-	if s.autoSyncStates == nil {
-		s.autoSyncStates = make(map[uint]*autoSyncUpstreamState)
-	}
-	state, ok := s.autoSyncStates[upstreamID]
-	if !ok {
-		state = &autoSyncUpstreamState{}
-		s.autoSyncStates[upstreamID] = state
-	}
-	state.consecutiveFailures++
-	backoff := autoSyncBackoff(state.consecutiveFailures)
-	state.nextRunAt = time.Now().Add(backoff)
-	failures := state.consecutiveFailures
-	s.autoSyncMu.Unlock()
-
-	s.warn("auto_sync_upstream_failed",
-		zap.Uint("upstream_id", upstreamID),
-		zap.Int("consecutive_failures", failures),
-		zap.Duration("next_retry_in", backoff),
-		zap.Error(err),
-	)
-}
-
-func autoSyncBackoff(consecutiveFailures int) time.Duration {
-	if consecutiveFailures <= 1 {
-		return autoSyncDefaultInterval
-	}
-	backoff := autoSyncDefaultInterval
-	for i := 1; i < consecutiveFailures; i++ {
-		backoff *= 2
-		if backoff >= autoSyncMaxBackoff {
-			return autoSyncMaxBackoff
-		}
-	}
-	return backoff
-}
-
-func autoSyncFingerprint(items []llm.ModelItem, compatible string, protocolDefaultsJSON string) string {
-	snapshotID := remoteModelsSnapshotID(items)
-	sum := sha256.Sum256([]byte(
-		snapshotID + "|" + strings.TrimSpace(compatible) + "|" + strings.TrimSpace(protocolDefaultsJSON),
-	))
-	return fmt.Sprintf("%x", sum)
-}
-
 func (s *Service) syncAutoUpstream(ctx context.Context, up domainchannel.Upstream) {
 	if ctx.Err() != nil {
 		return
 	}
 	if s.cache != nil && s.loadBreakerDefaults(ctx).Enabled {
 		if open, _ := s.cache.QueryUpstreamCircuitStatus(ctx, up.ID); open {
-			s.recordAutoSyncSkipped(up.ID)
 			return
 		}
 	}
@@ -311,7 +130,11 @@ func (s *Service) syncAutoUpstream(ctx context.Context, up domainchannel.Upstrea
 	items, err := s.fetchRemoteModels(runCtx, &up)
 	if err != nil {
 		if ctx.Err() == nil {
-			s.recordAutoSyncFailure(up.ID, err)
+			s.warn("auto_sync_upstream_failed",
+				zap.Uint("upstream_id", up.ID),
+				zap.String("upstream_name", up.Name),
+				zap.Error(err),
+			)
 		}
 		return
 	}
@@ -321,21 +144,24 @@ func (s *Service) syncAutoUpstream(ctx context.Context, up domainchannel.Upstrea
 			zap.Uint("upstream_id", up.ID),
 			zap.String("upstream_name", up.Name),
 		)
-		s.recordAutoSyncSkipped(up.ID)
 		return
 	}
 
 	// 快速路径：远端快照与上游协议配置未变化时直接跳过，避免任何数据库写入与缓存失效。
 	fingerprint := autoSyncFingerprint(items, up.Compatible, up.ProtocolDefaultsJSON)
 	if fingerprint == s.getAutoSyncFingerprint(up.ID) {
-		s.recordAutoSyncSuccess(up.ID, fingerprint)
 		return
 	}
 
+	// 自动应用远端目录变更（含停用已消失模型，等价于确认「应用同步」）。
 	syncResult, err := s.reconcileRemoteModelSnapshot(runCtx, &up, items, false)
 	if err != nil {
 		if ctx.Err() == nil {
-			s.recordAutoSyncFailure(up.ID, err)
+			s.warn("auto_sync_reconcile_failed",
+				zap.Uint("upstream_id", up.ID),
+				zap.String("upstream_name", up.Name),
+				zap.Error(err),
+			)
 		}
 		return
 	}
@@ -347,7 +173,11 @@ func (s *Service) syncAutoUpstream(ctx context.Context, up domainchannel.Upstrea
 	rows, err := s.repo.ListUpstreamModelsByNames(runCtx, up.ID, remoteNames)
 	if err != nil {
 		if ctx.Err() == nil {
-			s.recordAutoSyncFailure(up.ID, err)
+			s.warn("auto_sync_list_models_failed",
+				zap.Uint("upstream_id", up.ID),
+				zap.String("upstream_name", up.Name),
+				zap.Error(err),
+			)
 		}
 		return
 	}
@@ -395,14 +225,18 @@ func (s *Service) syncAutoUpstream(ctx context.Context, up domainchannel.Upstrea
 		})
 		if importErr != nil {
 			if ctx.Err() == nil {
-				s.recordAutoSyncFailure(up.ID, importErr)
+				s.warn("auto_sync_import_failed",
+					zap.Uint("upstream_id", up.ID),
+					zap.String("upstream_name", up.Name),
+					zap.Error(importErr),
+				)
 			}
 			return
 		}
 		importedCount = importResult.ImportedCount
 	}
 
-	s.recordAutoSyncSuccess(up.ID, fingerprint)
+	s.setAutoSyncFingerprint(up.ID, fingerprint)
 
 	if s.logger != nil && (syncResult.CreatedUpstreamModels > 0 ||
 		syncResult.UpdatedUpstreamModels > 0 ||

@@ -130,9 +130,9 @@ type Service struct {
 	breakerDefaultsLoaded     bool
 	breakerDefaultsValidUntil time.Time
 
-	autoSyncMu     sync.Mutex
-	autoSyncStates map[uint]*autoSyncUpstreamState
-	autoSyncWakeCh chan struct{}
+	autoSyncMu           sync.RWMutex
+	autoSyncFingerprints map[uint]string
+	autoSyncRequests     singleflight.Group
 }
 
 // SetObjectStoreProvider 注入运行时对象存储，用于管理员自定义模型图标。

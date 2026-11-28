@@ -189,9 +189,6 @@ func (s *Service) CreateUpstream(ctx context.Context, input CreateUpstreamInput)
 	if err := s.repo.CreateUpstream(ctx, item); err != nil {
 		return nil, err
 	}
-	if item.AutoSync && item.Status == "active" {
-		s.triggerAutoSyncUpstream(item.ID)
-	}
 	view := toUpstreamView(repository.ChannelUpstreamListRow{Upstream: *item})
 	view.APIKeysMasked = s.maskAPIKeysEnc(item.APIKeysEnc)
 	view.APIKeyItems = s.maskAPIKeyViewsEnc(item.APIKeysEnc)
@@ -312,14 +309,8 @@ func (s *Service) UpdateUpstream(ctx context.Context, upstreamID uint, input Upd
 		if input.Status != nil {
 			s.InvalidateModelCatalog()
 		}
-		if input.AutoSync != nil {
-			if *input.AutoSync {
-				s.resetAutoSyncState(upstreamID)
-				s.triggerAutoSyncUpstream(upstreamID)
-			} else {
-				s.clearAutoSyncState(upstreamID)
-			}
-		} else if input.Compatible != nil ||
+		if input.AutoSync != nil ||
+			input.Compatible != nil ||
 			input.ProtocolDefaultsJSON != nil ||
 			input.BaseURL != nil ||
 			input.APIKeys != nil ||

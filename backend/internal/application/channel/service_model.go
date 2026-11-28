@@ -38,6 +38,7 @@ type ListModelsInput struct {
 
 // ListModels 分页查询模型目录。
 func (s *Service) ListModels(ctx context.Context, page int, pageSize int, input ListModelsInput) ([]ModelView, int64, error) {
+	s.SyncAutoSyncUpstreams(ctx)
 	offset, limit := pagination.Offset(page, pageSize)
 	items, total, err := s.repo.ListModels(ctx, repository.ListChannelModelsInput{
 		Offset:        offset,
@@ -68,6 +69,7 @@ func (s *Service) ListModels(ctx context.Context, page int, pageSize int, input 
 //
 // userID > 0 时按权限组过滤模型访问；userID == 0 表示内部调用，不做权限过滤。
 func (s *Service) ListActiveModels(ctx context.Context, userID uint) ([]ModelView, error) {
+	s.SyncAutoSyncUpstreams(ctx)
 	views, err := s.listActiveModelViews(ctx)
 	if err != nil {
 		return nil, err
