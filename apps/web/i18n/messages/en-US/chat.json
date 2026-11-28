@@ -391,7 +391,6 @@
     }
   },
   "submit": {
-    "attachmentOnlyContent": "Please refer to the attachments.",
     "attachmentsTruncated": "Attachments truncated automatically",
     "attachmentsTruncatedDescription": "Each message can send up to {count} files. Extra attachments were ignored.",
     "noModel": "No model available",

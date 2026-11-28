@@ -72,7 +72,6 @@ export function planChatSubmission(input: {
   queuedSubmission?: QueuedChatSubmission;
   // Single-request option overrides merged over the composer options (e.g. "Regenerate with…").
   optionsOverride?: ConversationOptions;
-  attachmentFallbackContent: string;
   uploading: boolean;
   maxFilesPerMessage: number;
   modelOptions: ChatModelOption[];
@@ -90,7 +89,7 @@ export function planChatSubmission(input: {
   activeStreams: ActiveStream[];
 }): ChatSubmissionPlanResult {
   const { content, currentAttachments, queuedSubmission, activeStreams, combinedMessages } = input;
-  const payloadContent = content || input.attachmentFallbackContent;
+  const payloadContent = content;
   const platformModelName = (queuedSubmission?.platformModelName ?? input.selectedPlatformModelName).trim();
   const baseRequestOptions = queuedSubmission?.options ?? input.options;
   const requestOptions = mergeChatOptionsOverride(baseRequestOptions, input.optionsOverride);

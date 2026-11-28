@@ -391,7 +391,6 @@
     }
   },
   "submit": {
-    "attachmentOnlyContent": "请参考附件",
     "attachmentsTruncated": "附件已自动截断",
     "attachmentsTruncatedDescription": "单条消息最多发送 {count} 个文件，已自动忽略超出的附件。",
     "noModel": "暂无可用模型",

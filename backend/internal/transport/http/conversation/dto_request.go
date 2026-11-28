@@ -113,7 +113,7 @@ type GetConversationRunStatusesRequest struct {
 // SendMessageRequest 发送消息请求。
 type SendMessageRequest struct {
 	ContentType string `json:"contentType" binding:"required,oneof=text markdown image file mixed"`
-	Content     string `json:"content" binding:"required"`
+	Content     string `json:"content"`
 	Model       string `json:"model,omitempty" binding:"omitempty,max=128"`
 	// Options 为高级参数 JSON：仅管理员生效；普通用户只保留原生工具选择（tools）。
 	Options map[string]any `json:"options,omitempty"`

@@ -49,6 +49,9 @@ func (s *Service) prepareMessageSendBranch(ctx context.Context, input *SendMessa
 		input.Content = branchState.ReuseUserMessage.Content
 		input.FileIDs = parseAttachmentSnapshotFileIDs(branchState.ReuseUserMessage.Attachments)
 	}
+	if strings.TrimSpace(input.Content) == "" && len(input.FileIDs) == 0 {
+		return nil, ErrInvalidMessageContent
+	}
 	maxFiles := s.cfg.Snapshot().MaxMessageFiles
 	if maxFiles <= 0 {
 		maxFiles = 10

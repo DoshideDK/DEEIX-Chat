@@ -62,7 +62,7 @@ func TestPersistMessageUsageRejectionRejectsDuplicateBeforeMessages(t *testing.T
 
 	err := service.PersistMessageUsageRejection(
 		context.Background(),
-		SendMessageInput{UserID: 9, ConversationID: 7, ClientRunID: "run_duplicate", BranchReason: "default"},
+		SendMessageInput{UserID: 9, ConversationID: 7, Content: "duplicate message", ClientRunID: "run_duplicate", BranchReason: "default"},
 		appbilling.ErrUsageBalanceInsufficient,
 	)
 	if !errors.Is(err, ErrDuplicateMessageGenerationRun) {

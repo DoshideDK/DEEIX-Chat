@@ -100,6 +100,7 @@ type sendMessageErrorStatus struct {
 var sendMessageErrorStatuses = []sendMessageErrorStatus{
 	{err: appconversation.ErrConversationNotFound, status: http.StatusNotFound},
 	{err: appconversation.ErrInvalidFileReference, status: http.StatusBadRequest},
+	{err: appconversation.ErrInvalidMessageContent, status: http.StatusBadRequest},
 	{err: appconversation.ErrFileNotFound, status: http.StatusNotFound},
 	{err: appconversation.ErrFileTooLarge, status: http.StatusRequestEntityTooLarge},
 	{err: appconversation.ErrInvalidMessageBranch, status: http.StatusBadRequest},

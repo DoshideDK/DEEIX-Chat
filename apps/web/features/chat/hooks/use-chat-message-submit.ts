@@ -310,7 +310,6 @@ export function useChatMessageSubmit({
         branchReason,
         queuedSubmission,
         optionsOverride,
-        attachmentFallbackContent: t("attachmentOnlyContent"),
         uploading,
         maxFilesPerMessage,
         modelOptions,

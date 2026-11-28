@@ -305,57 +305,55 @@ export function ChatMessageUser({
           allowDownload={!readOnly}
         />
       ) : null}
-      <div
-        className="chat-font-content min-w-0 max-w-[70%] overflow-hidden rounded-xl bg-muted/60 p-3 text-[15px] leading-6 text-foreground [overflow-wrap:anywhere] max-sm:max-w-[88%]"
-        style={{ fontFamily: "var(--font-chat)", fontWeight: "var(--font-chat-weight)" }}
-      >
-        {item.content.trim() ? (
-          <>
-            <div className="relative">
-              <div
-                ref={contentRef}
-                className={cn(
-                  "chat-user-message-collapsible overflow-hidden",
-                  measured && canCollapse && "transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-                )}
-                style={contentMaxHeight == null ? undefined : measured && canCollapse ? { height: contentMaxHeight } : { maxHeight: contentMaxHeight }}
-              >
-                <StreamdownRender content={item.content} variant="user" />
-              </div>
-              {measured && canCollapse ? (
-                <div
-                  aria-hidden="true"
-                  data-screenshot-exclude="true"
-                  className={cn(
-                    "pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--muted)_60%,var(--background)))] transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-                    expanded ? "opacity-0" : "opacity-100",
-                  )}
-                />
-              ) : null}
+      {item.content.trim() ? (
+        <div
+          className="chat-font-content min-w-0 max-w-[70%] overflow-hidden rounded-xl bg-muted/60 p-3 text-[15px] leading-6 text-foreground [overflow-wrap:anywhere] max-sm:max-w-[88%]"
+          style={{ fontFamily: "var(--font-chat)", fontWeight: "var(--font-chat-weight)" }}
+        >
+          <div className="relative">
+            <div
+              ref={contentRef}
+              className={cn(
+                "chat-user-message-collapsible overflow-hidden",
+                measured && canCollapse && "transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              )}
+              style={contentMaxHeight == null ? undefined : measured && canCollapse ? { height: contentMaxHeight } : { maxHeight: contentMaxHeight }}
+            >
+              <StreamdownRender content={item.content} variant="user" />
             </div>
             {measured && canCollapse ? (
-              <button
-                type="button"
+              <div
+                aria-hidden="true"
                 data-screenshot-exclude="true"
-                className="mt-0.5 inline-flex items-center gap-1 p-0 text-sm font-medium leading-7 text-foreground/70 outline-none transition-colors hover:text-foreground focus-visible:text-foreground"
-                aria-expanded={expanded}
-                onClick={() =>
-                  setExpandedContentKey((current) => (current === measurementKey ? "" : measurementKey))
-                }
-                onMouseEnter={() => setIsToggleHovered(true)}
-                onMouseLeave={() => setIsToggleHovered(false)}
-              >
-                {expanded ? (
-                  <ChevronUp className="size-4 shrink-0" animate={isToggleHovered ? "default" : undefined} />
-                ) : (
-                  <ChevronDown className="size-4 shrink-0" animate={isToggleHovered ? "default" : undefined} />
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--muted)_60%,var(--background)))] transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                  expanded ? "opacity-0" : "opacity-100",
                 )}
-                <span>{expanded ? tMessages("collapseUserMessage") : tMessages("expandUserMessage")}</span>
-              </button>
+              />
             ) : null}
-          </>
-        ) : null}
-      </div>
+          </div>
+          {measured && canCollapse ? (
+            <button
+              type="button"
+              data-screenshot-exclude="true"
+              className="mt-0.5 inline-flex items-center gap-1 p-0 text-sm font-medium leading-7 text-foreground/70 outline-none transition-colors hover:text-foreground focus-visible:text-foreground"
+              aria-expanded={expanded}
+              onClick={() =>
+                setExpandedContentKey((current) => (current === measurementKey ? "" : measurementKey))
+              }
+              onMouseEnter={() => setIsToggleHovered(true)}
+              onMouseLeave={() => setIsToggleHovered(false)}
+            >
+              {expanded ? (
+                <ChevronUp className="size-4 shrink-0" animate={isToggleHovered ? "default" : undefined} />
+              ) : (
+                <ChevronDown className="size-4 shrink-0" animate={isToggleHovered ? "default" : undefined} />
+              )}
+              <span>{expanded ? tMessages("collapseUserMessage") : tMessages("expandUserMessage")}</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {screenshotMeta}
       <UserMessageMeta
         item={item}

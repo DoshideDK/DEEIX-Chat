@@ -118,6 +118,17 @@ func TestTemporaryChatRequestUIStatesValidation(t *testing.T) {
 	}
 }
 
+func TestSendMessageRequestAllowsEmptyContentForAttachments(t *testing.T) {
+	request := SendMessageRequest{
+		ContentType: "mixed",
+		Content:     "",
+		FileIDs:     []string{"file_123"},
+	}
+	if err := binding.Validator.ValidateStruct(request); err != nil {
+		t.Fatalf("expected attachment-only send request to pass struct validation: %v", err)
+	}
+}
+
 // 块格式版本只接受当前已知的 1、2；缺省等同 1，新版本需要后端先支持对应的提示词。
 func TestUIBlockVersionValidation(t *testing.T) {
 	for version, valid := range map[int]bool{0: true, 1: true, 2: true, 3: false, -1: false} {

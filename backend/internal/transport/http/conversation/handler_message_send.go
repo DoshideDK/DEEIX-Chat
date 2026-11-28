@@ -103,6 +103,13 @@ func (h *Handler) parseSendMessageInput(c *gin.Context) (appconversation.SendMes
 		response.InvalidRequestBody(c, err)
 		return appconversation.SendMessageInput{}, nil, nil, err
 	}
+	isAssistantRetry := strings.TrimSpace(req.BranchReason) == "retry" &&
+		strings.TrimSpace(req.ParentMessagePublicID) != "" &&
+		strings.TrimSpace(req.SourceMessagePublicID) != ""
+	if strings.TrimSpace(req.Content) == "" && len(req.FileIDs) == 0 && !isAssistantRetry {
+		handleSendMessageError(c, appconversation.ErrInvalidMessageContent)
+		return appconversation.SendMessageInput{}, nil, nil, appconversation.ErrInvalidMessageContent
+	}
 	req.ClientRunID = appconversation.EnsureMessageGenerationRunID(req.ClientRunID)
 	req.Options = sanitizeMessageOptions(req.Options)
 	req.Controls = sanitizeMessageControls(req.Controls)
