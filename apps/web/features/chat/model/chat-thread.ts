@@ -376,29 +376,16 @@ export function buildVisibleMessages(
 ): ChatAreaMessage[] {
   const children = buildChildrenIndex(messages);
   const reconciledSelections = reconcileBranchSelections(messages, selections);
-  let visible: ChatAreaMessage[] = [];
-  const visited = new Set<string>();
-  let parentKey = ROOT_BRANCH_KEY;
-
-  while (true) {
-    const siblings = children.get(parentKey);
-    if (!siblings || siblings.length === 0) {
-      break;
-    }
-
-    const selectedPublicID = reconciledSelections[parentKey] || siblings[siblings.length - 1]?.publicID;
-    const selected = siblings.find((item) => item.publicID === selectedPublicID) ?? siblings[siblings.length - 1];
-    if (!selected || visited.has(selected.publicID)) {
-      break;
-    }
-
-    visited.add(selected.publicID);
-    visible.push(selected);
-    parentKey = selected.publicID;
-  }
+  let visible = buildVisibleMessagesFromParent(ROOT_BRANCH_KEY, children, reconciledSelections);
 
   if (visible.length === 0 && messages.length > 0) {
-    visible = buildTailVisibleMessages(messages);
+    const tailStartParentKey = findTailStartParentKey(messages);
+    if (tailStartParentKey) {
+      visible = buildVisibleMessagesFromParent(tailStartParentKey, children, reconciledSelections);
+    }
+    if (visible.length === 0) {
+      visible = buildTailVisibleMessages(messages);
+    }
   }
 
   const withBranchNavigators = visible.map((item) => {
@@ -446,6 +433,51 @@ export function buildVisibleMessages(
       cacheWriteTokens: item.cacheWriteTokens && item.cacheWriteTokens > 0 ? item.cacheWriteTokens : previous.cacheWriteTokens,
     };
   });
+}
+
+function buildVisibleMessagesFromParent(
+  startParentKey: string,
+  children: Map<string, ChatAreaMessage[]>,
+  reconciledSelections: Record<string, string>,
+): ChatAreaMessage[] {
+  const visible: ChatAreaMessage[] = [];
+  const visited = new Set<string>();
+  let parentKey = startParentKey;
+
+  while (true) {
+    const siblings = children.get(parentKey);
+    if (!siblings || siblings.length === 0) {
+      break;
+    }
+
+    const selectedPublicID = reconciledSelections[parentKey] || siblings[siblings.length - 1]?.publicID;
+    const selected = siblings.find((item) => item.publicID === selectedPublicID) ?? siblings[siblings.length - 1];
+    if (!selected || visited.has(selected.publicID)) {
+      break;
+    }
+
+    visited.add(selected.publicID);
+    visible.push(selected);
+    parentKey = selected.publicID;
+  }
+
+  return visible;
+}
+
+function findTailStartParentKey(messages: ChatAreaMessage[]): string | null {
+  const byPublicID = new Map(messages.map((item) => [item.publicID, item]));
+  const visited = new Set<string>();
+  let current = messages.at(-1) ?? null;
+  let topAncestor: ChatAreaMessage | null = null;
+
+  while (current && !visited.has(current.publicID)) {
+    visited.add(current.publicID);
+    topAncestor = current;
+    const parentPublicID = current.parentPublicID?.trim() || "";
+    current = parentPublicID ? byPublicID.get(parentPublicID) ?? null : null;
+  }
+
+  return topAncestor ? toBranchKey(topAncestor.parentPublicID) : null;
 }
 
 function buildTailVisibleMessages(messages: ChatAreaMessage[]): ChatAreaMessage[] {
