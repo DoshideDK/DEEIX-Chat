@@ -271,8 +271,7 @@ export function AppChatArea() {
     () => modelOptions.find((item) => item.platformModelName === selectedPlatformModelName) ?? null,
     [modelOptions, selectedPlatformModelName],
   );
-  const defaultModelAction = useChatDefaultModel({
-    selectedModel,
+  const defaultModelControl = useChatDefaultModel({
     selectedPlatformModelName,
     activeProjectID,
     activeProject,
@@ -818,7 +817,7 @@ export function AppChatArea() {
     defaultOptions: selectedModelDefaultOptions,
     modelOptionPolicy,
     modelLoading: modelsLoading,
-    defaultModelAction,
+    defaultModelControl,
     dropActive: fileDragActive,
     temporaryMode,
     autoFocusKey: conversationID ?? `${conversationKey}:${newConversationRevision}`,

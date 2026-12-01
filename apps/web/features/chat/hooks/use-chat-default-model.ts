@@ -18,209 +18,211 @@ import type {
 } from "@/shared/api/conversation-types";
 import { resolveAccessToken } from "@/shared/auth/resolve-access-token";
 
-export type ChatQuickDefaultModelAction = {
+export type ChatDefaultModelControl = {
   scope: "global" | "project";
-  isDefault: boolean;
+  ready: boolean;
+  defaultModelName: string;
+  savingModelName: string | null;
   saving: boolean;
-  animateCheck: boolean;
-  disabled: boolean;
-  label: string;
-  tooltip: string;
-  onToggle: () => Promise<void>;
+  canSetDefault: (model: ChatModelOption) => boolean;
+  getLabel: (model: ChatModelOption, isDefault: boolean) => string;
+  getTooltip: (model: ChatModelOption, isDefault: boolean) => string;
+  onToggleDefault: (model: ChatModelOption) => Promise<void>;
 };
 
-const CHECK_ANIMATION_DURATION_MS = 900;
-
 export function useChatDefaultModel({
-  selectedModel,
   selectedPlatformModelName,
   activeProjectID,
   activeProject,
   projectsLoading,
   modelsLoading,
-  disabled,
+  disabled = false,
   lockSelectedModel,
   updateProject,
 }: {
-  selectedModel: ChatModelOption | null;
   selectedPlatformModelName: string;
   activeProjectID: string;
   activeProject: ConversationProjectDTO | null;
   projectsLoading: boolean;
   modelsLoading: boolean;
-  disabled: boolean;
+  disabled?: boolean;
   lockSelectedModel: (platformModelName: string) => void;
   updateProject: (
     projectID: string,
     payload: UpdateConversationProjectRequest,
   ) => Promise<ConversationProjectDTO | null>;
-}): ChatQuickDefaultModelAction | null {
+}): ChatDefaultModelControl {
   const t = useTranslations("chat.composer");
   const translateError = useLocalizedErrorMessage();
   const { settings: userSettings, loaded: userSettingsLoaded } = useUserSettings();
-  const [saving, setSaving] = React.useState(false);
-  const [animateCheck, setAnimateCheck] = React.useState(false);
-  const animateTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [savingModelName, setSavingModelName] = React.useState<string | null>(null);
 
   const normalizedProjectID = activeProjectID.trim();
-  const normalizedModelName = selectedPlatformModelName.trim();
   const scope: "global" | "project" = normalizedProjectID ? "project" : "global";
-  const scopeKey = normalizedProjectID ? `project:${normalizedProjectID}` : "global";
+  const ready =
+    !disabled &&
+    !modelsLoading &&
+    (scope === "project" ? Boolean(activeProject && !projectsLoading) : userSettingsLoaded);
+  const saving = savingModelName !== null;
 
-  React.useEffect(() => {
-    setAnimateCheck(false);
-    if (animateTimerRef.current !== null) {
-      clearTimeout(animateTimerRef.current);
-      animateTimerRef.current = null;
-    }
-  }, [normalizedModelName, scopeKey]);
-
-  React.useEffect(() => {
-    return () => {
-      if (animateTimerRef.current !== null) {
-        clearTimeout(animateTimerRef.current);
-      }
-    };
-  }, []);
-
-  const triggerCheckAnimation = React.useCallback(() => {
-    if (animateTimerRef.current !== null) {
-      clearTimeout(animateTimerRef.current);
-    }
-    setAnimateCheck(true);
-    animateTimerRef.current = setTimeout(() => {
-      setAnimateCheck(false);
-      animateTimerRef.current = null;
-    }, CHECK_ANIMATION_DURATION_MS);
-  }, []);
+  const defaultModelName =
+    scope === "project"
+      ? (activeProject?.defaultModel.trim() ?? "")
+      : (userSettings[CHAT_DEFAULT_MODEL_SETTING_KEY]?.trim() ?? "");
 
   // Matches SettingsChat (chat models) and ProjectDialog (platform chat models only).
-  const canSetDefault = React.useMemo(() => {
-    if (!selectedModel || !normalizedModelName) {
-      return false;
-    }
-    if (!selectedModel.kinds.includes("chat")) {
-      return false;
-    }
-    if (
-      scope === "project" &&
-      (selectedModel.personalProviderName !== null || isPersonalModelRef(normalizedModelName))
-    ) {
-      return false;
-    }
-    return true;
-  }, [normalizedModelName, scope, selectedModel]);
+  const canSetDefault = React.useCallback(
+    (model: ChatModelOption) => {
+      if (!ready) {
+        return false;
+      }
+      const normalizedModelName = model.platformModelName.trim();
+      if (!normalizedModelName || !model.kinds.includes("chat")) {
+        return false;
+      }
+      if (
+        scope === "project" &&
+        (model.personalProviderName !== null || isPersonalModelRef(normalizedModelName))
+      ) {
+        return false;
+      }
+      return true;
+    },
+    [ready, scope],
+  );
 
-  const ready = scope === "project" ? Boolean(activeProject && !projectsLoading) : userSettingsLoaded;
-  const visible = Boolean(canSetDefault && !modelsLoading && ready);
-
-  const currentDefaultModel = activeProject
-    ? activeProject.defaultModel.trim()
-    : (userSettings[CHAT_DEFAULT_MODEL_SETTING_KEY]?.trim() ?? "");
-  const isDefault = Boolean(normalizedModelName) && currentDefaultModel === normalizedModelName;
-
-  const onToggle = React.useCallback(async () => {
-    if (!visible || saving || !normalizedModelName) {
-      return;
-    }
-
-    const nextDefaultModel = isDefault ? "" : normalizedModelName;
-    const modelLabel = resolveModelOptionLabel(normalizedModelName);
-    // Keep the current model selected in the composer even when toggling off the default in a new chat.
-    lockSelectedModel(normalizedModelName);
-    setSaving(true);
-
-    try {
+  const getLabel = React.useCallback(
+    (_model: ChatModelOption, isDefault: boolean) => {
       if (activeProject) {
-        const updated = await updateProject(activeProject.publicID, {
-          defaultModel: nextDefaultModel,
-          defaultKnowledgeBaseIDs: activeProject.defaultKnowledgeBaseIDs,
-        });
-        if (!updated) {
-          throw new Error(t("sessionExpired"));
-        }
-        if (nextDefaultModel) {
-          triggerCheckAnimation();
-          toast.success(
-            t("projectDefaultModelSaved", {
-              project: activeProject.name,
-              model: modelLabel,
-            }),
-          );
-        } else {
-          setAnimateCheck(false);
-          toast.success(
-            t("projectDefaultModelCleared", {
-              project: activeProject.name,
-            }),
-          );
-        }
+        return isDefault
+          ? t("projectDefaultModelActiveLabel", { project: activeProject.name })
+          : t("setProjectDefaultModelLabel", { project: activeProject.name });
+      }
+      return isDefault
+        ? t("globalDefaultModelActiveLabel")
+        : t("setGlobalDefaultModelLabel");
+    },
+    [activeProject, t],
+  );
+
+  const getTooltip = React.useCallback(
+    (_model: ChatModelOption, isDefault: boolean) => {
+      if (activeProject) {
+        return isDefault
+          ? t("projectDefaultModelActiveTooltip", { project: activeProject.name })
+          : t("setProjectDefaultModelTooltip", { project: activeProject.name });
+      }
+      return isDefault
+        ? t("globalDefaultModelActiveTooltip")
+        : t("setGlobalDefaultModelTooltip");
+    },
+    [activeProject, t],
+  );
+
+  const onToggleDefault = React.useCallback(
+    async (model: ChatModelOption) => {
+      const targetModelName = model.platformModelName.trim();
+      if (!ready || saving || !targetModelName || !canSetDefault(model)) {
         return;
       }
 
-      const token = await resolveAccessToken();
-      if (!token) {
-        throw new Error(t("sessionExpired"));
+      const isDefault = defaultModelName === targetModelName;
+      const nextDefaultModel = isDefault ? "" : targetModelName;
+      const modelLabel = resolveModelOptionLabel(targetModelName);
+      // Keep the current model selected in the composer even when toggling default in a new chat.
+      const lockedModelName = selectedPlatformModelName.trim();
+      if (lockedModelName) {
+        lockSelectedModel(lockedModelName);
       }
-      await saveGlobalDefaultModel(token, nextDefaultModel);
-      if (nextDefaultModel) {
-        triggerCheckAnimation();
-        toast.success(t("globalDefaultModelSaved", { model: modelLabel }));
-      } else {
-        setAnimateCheck(false);
-        toast.success(t("globalDefaultModelCleared"));
+      setSavingModelName(targetModelName);
+
+      try {
+        if (scope === "project") {
+          if (!activeProject) {
+            return;
+          }
+          const updated = await updateProject(activeProject.publicID, {
+            defaultModel: nextDefaultModel,
+            defaultKnowledgeBaseIDs: activeProject.defaultKnowledgeBaseIDs,
+          });
+          if (!updated) {
+            throw new Error(t("sessionExpired"));
+          }
+          if (nextDefaultModel) {
+            toast.success(
+              t("projectDefaultModelSaved", {
+                project: activeProject.name,
+                model: modelLabel,
+              }),
+            );
+          } else {
+            toast.success(
+              t("projectDefaultModelCleared", {
+                project: activeProject.name,
+              }),
+            );
+          }
+          return;
+        }
+
+        const token = await resolveAccessToken();
+        if (!token) {
+          throw new Error(t("sessionExpired"));
+        }
+        await saveGlobalDefaultModel(token, nextDefaultModel);
+        if (nextDefaultModel) {
+          toast.success(t("globalDefaultModelSaved", { model: modelLabel }));
+        } else {
+          toast.success(t("globalDefaultModelCleared"));
+        }
+      } catch (error) {
+        toast.error(
+          t(scope === "project" ? "projectDefaultModelSaveFailed" : "globalDefaultModelSaveFailed"),
+          {
+            description: translateError(error, t("retryLater")),
+          },
+        );
+      } finally {
+        setSavingModelName(null);
       }
-    } catch (error) {
-      toast.error(
-        t(activeProject ? "projectDefaultModelSaveFailed" : "globalDefaultModelSaveFailed"),
-        {
-          description: translateError(error, t("retryLater")),
-        },
-      );
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    activeProject,
-    isDefault,
-    lockSelectedModel,
-    normalizedModelName,
-    saving,
-    t,
-    translateError,
-    triggerCheckAnimation,
-    updateProject,
-    visible,
-  ]);
+    },
+    [
+      activeProject,
+      canSetDefault,
+      defaultModelName,
+      lockSelectedModel,
+      ready,
+      saving,
+      scope,
+      selectedPlatformModelName,
+      t,
+      translateError,
+      updateProject,
+    ],
+  );
 
-  if (!visible) {
-    return null;
-  }
-
-  const label = activeProject
-    ? isDefault
-      ? t("projectDefaultModelActiveLabel", { project: activeProject.name })
-      : t("setProjectDefaultModelLabel", { project: activeProject.name })
-    : isDefault
-      ? t("globalDefaultModelActiveLabel")
-      : t("setGlobalDefaultModelLabel");
-
-  const tooltip = activeProject
-    ? isDefault
-      ? t("projectDefaultModelActiveTooltip", { project: activeProject.name })
-      : t("setProjectDefaultModelTooltip", { project: activeProject.name })
-    : isDefault
-      ? t("globalDefaultModelActiveTooltip")
-      : t("setGlobalDefaultModelTooltip");
-
-  return {
-    scope,
-    isDefault,
-    saving,
-    animateCheck,
-    disabled: disabled || saving,
-    label,
-    tooltip,
-    onToggle,
-  };
+  return React.useMemo(
+    () => ({
+      scope,
+      ready,
+      defaultModelName,
+      savingModelName,
+      saving,
+      canSetDefault,
+      getLabel,
+      getTooltip,
+      onToggleDefault,
+    }),
+    [
+      canSetDefault,
+      defaultModelName,
+      getLabel,
+      getTooltip,
+      onToggleDefault,
+      ready,
+      saving,
+      savingModelName,
+      scope,
+    ],
+  );
 }

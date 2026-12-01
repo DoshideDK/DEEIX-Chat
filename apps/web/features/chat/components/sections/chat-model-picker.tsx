@@ -2,7 +2,7 @@
 
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as React from "react";
-import { ArrowRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, FileText, Image as ImageIcon, KeyRound, TicketSlash, Type, Video } from "lucide-react";
+import { ArrowRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, FileText, Image as ImageIcon, KeyRound, LoaderCircle, TicketSlash, Type, Video } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { InputGroupButton } from "@/components/ui/input-group";
 import type { ChatModelOption, ModelModality } from "@/features/chat/types/chat-runtime";
+import type { ChatDefaultModelControl } from "@/features/chat/hooks/use-chat-default-model";
 import { useChatPopoverAlignOffset } from "@/features/chat/hooks/use-chat-popover-align-offset";
 import {
   resolveDesktopMenuListMaxHeight,
@@ -50,6 +51,7 @@ type ChatModelPickerProps = {
   selectedPlatformModelName: string;
   loading: boolean;
   disabled: boolean;
+  defaultModel?: ChatDefaultModelControl | null;
   onModelCatalogRefresh?: () => void | Promise<void>;
   onModelChange: (platformModelName: string) => void;
   /** Side the phone menu opens on: below the composer on the landing page, above it in a conversation. */
@@ -518,6 +520,7 @@ function ChatModelMenuItem({
   model,
   selected,
   onSelect,
+  defaultModel,
   billingDisplay,
   pricingLabels,
   inputModalityLabels,
@@ -533,6 +536,7 @@ function ChatModelMenuItem({
   model: ChatModelOption;
   selected: boolean;
   onSelect: () => void;
+  defaultModel?: ChatDefaultModelControl | null;
   billingDisplay: BillingDisplayOptions;
   pricingLabels: React.ComponentProps<typeof ModelPricingTooltipContent>["labels"];
   inputModalityLabels: InputModalityLabels;
@@ -544,10 +548,10 @@ function ChatModelMenuItem({
   describedBy?: string;
   /**
    * True when the detail pane describes the hovered model, so the row keeps only its icon, name and
-   * selection mark. Without the pane the row also carries the modality icons and the pricing tooltip.
+   * default toggle mark. Without the pane the row also carries the modality icons and the pricing tooltip.
    */
   withDetailPane?: boolean;
-  /** Keep the pricing slot without pricing, so the selection mark stays in one column. */
+  /** Keep the pricing slot without pricing, so the trailing marks stay in one column. */
   reservePricingSlot?: boolean;
   /** Reports the row the pointer or keyboard focus is on, which drives the detail pane. */
   onHover?: () => void;
@@ -557,6 +561,50 @@ function ChatModelMenuItem({
   const platformModelName = resolveModelOptionLabel(model.platformModelName);
   const iconURL = React.useMemo(() => resolveModelOptionIconUrl(model), [model]);
   const inputModalityDescription = describeInputModalities(model.inputModalities, inputModalityLabels);
+  const normalizedModelName = model.platformModelName.trim();
+  const defaultEligible = Boolean(defaultModel?.canSetDefault(model));
+  const isDefault = Boolean(defaultEligible && defaultModel?.defaultModelName === normalizedModelName);
+  const isSavingDefault = Boolean(defaultEligible && defaultModel?.savingModelName === normalizedModelName);
+  const showDefaultControl = Boolean(defaultEligible && defaultModel);
+  const showFreeBadge = withDetailPane && Boolean(model.pricing?.isFree);
+  const overlayOnFreeBadge = showFreeBadge && !isDefault && !isSavingDefault;
+
+  const defaultToggleButton =
+    showDefaultControl && defaultModel ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            disabled={defaultModel.saving}
+            aria-label={defaultModel.getLabel(model, isDefault)}
+            aria-pressed={isDefault}
+            className={cn(
+              "flex h-7 w-5 shrink-0 items-center justify-center rounded-md outline-none transition-[color,opacity] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed",
+              isDefault || isSavingDefault
+                ? "text-primary hover:text-primary/80 focus-visible:text-primary/80"
+                : cn(
+                    "pointer-events-none text-muted-foreground/55 opacity-0 hover:text-foreground focus-visible:pointer-events-auto focus-visible:text-foreground focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+                    !overlayOnFreeBadge && "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-45",
+                  ),
+              overlayOnFreeBadge ? "absolute right-0 top-0" : null,
+            )}
+            onClick={(event) => {
+              event.stopPropagation();
+              void defaultModel.onToggleDefault(model);
+            }}
+          >
+            {isSavingDefault ? (
+              <LoaderCircle className="size-3 animate-spin" strokeWidth={1.7} />
+            ) : (
+              <Check className="size-3" strokeWidth={isDefault ? 2.1 : 1.7} />
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" align="center" sideOffset={6} className="z-[80] text-xs">
+          {defaultModel.getTooltip(model, isDefault)}
+        </TooltipContent>
+      </Tooltip>
+    ) : null;
 
   return (
     <div
@@ -581,17 +629,24 @@ function ChatModelMenuItem({
         <ModelIcon iconUrl={iconURL} label={platformModelName} />
         <span className="min-w-0 flex-1 truncate leading-4">{platformModelName}</span>
         {inputModalityDescription && withDetailPane ? <span className="sr-only">{inputModalityDescription}</span> : null}
-        {/* One trailing mark, flush right: the selection, else the free badge (pane layout only). */}
-        {selected ? (
-          <span className="flex size-3 shrink-0 items-center justify-center">
-            <Check className="size-3 text-current" strokeWidth={1.7} />
-          </span>
-        ) : withDetailPane && model.pricing?.isFree ? (
-          <Badge variant="secondary" className="h-4 shrink-0 px-1 font-normal">
+      </button>
+      {/* One trailing slot, flush right: default checkmark, or free badge that yields to it on hover/focus. */}
+      {overlayOnFreeBadge ? (
+        <div className="relative flex h-7 shrink-0 items-center justify-end pr-1">
+          <Badge
+            variant="secondary"
+            className={cn(
+              "h-4 shrink-0 px-1 font-normal transition-opacity",
+              showDefaultControl ? "group-hover:opacity-0 group-focus-within:opacity-0" : null,
+            )}
+          >
             {freeBadgeLabel}
           </Badge>
-        ) : null}
-      </button>
+          {defaultToggleButton}
+        </div>
+      ) : (
+        defaultToggleButton
+      )}
       {withDetailPane ? null : (
         <>
           <InputModalityIcons modalities={model.inputModalities} labels={inputModalityLabels} />
@@ -884,6 +939,7 @@ export function ChatModelPicker({
   selectedPlatformModelName,
   loading,
   disabled,
+  defaultModel = null,
   onModelCatalogRefresh,
   onModelChange,
   placementPreference,
@@ -1381,6 +1437,7 @@ export function ChatModelPicker({
                             key={item.platformModelName}
                             model={item}
                             selected={item.platformModelName === selectedPlatformModelName}
+                            defaultModel={defaultModel}
                             onSelect={() => {
                               onModelChange(item.platformModelName);
                               closeMenu();
@@ -1461,6 +1518,7 @@ export function ChatModelPicker({
                                 key={item.platformModelName}
                                 model={item}
                                 selected={item.platformModelName === selectedPlatformModelName}
+                                defaultModel={defaultModel}
                                 buttonRef={item.platformModelName === selectedPlatformModelName ? selectedModelButtonRef : undefined}
                                 onSelect={() => {
                                   onModelChange(item.platformModelName);

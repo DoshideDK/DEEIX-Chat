@@ -7,7 +7,6 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { AudioLines } from "@/components/animate-ui/icons/audio-lines";
-import { Check } from "@/components/animate-ui/icons/check";
 import { Crop } from "@/components/animate-ui/icons/crop";
 import { Link as LinkIcon } from "@/components/animate-ui/icons/link";
 import { Pause } from "@/components/animate-ui/icons/pause";
@@ -44,7 +43,7 @@ import { ChatUIComponents } from "@/features/chat/components/sections/chat-ui-co
 import { ChatModelConfig } from "@/features/chat/components/sections/chat-model-config";
 import { ChatModelPicker } from "@/features/chat/components/sections/chat-model-picker";
 import { ChatModelControls } from "@/features/chat/components/sections/chat-model-controls";
-import type { ChatQuickDefaultModelAction } from "@/features/chat/hooks/use-chat-default-model";
+import type { ChatDefaultModelControl } from "@/features/chat/hooks/use-chat-default-model";
 import { useChatModelControlPlacements } from "@/features/chat/hooks/use-chat-model-control-placements";
 import type { ChatModelControlSelections } from "@/features/chat/model/chat-model-controls";
 import {
@@ -150,7 +149,7 @@ type ChatInputProps = {
   modelOptionPolicy: ModelOptionPolicy | null;
   modelLoading: boolean;
   modelDisabled?: boolean;
-  defaultModelAction?: ChatQuickDefaultModelAction | null;
+  defaultModelControl?: ChatDefaultModelControl | null;
   dropActive?: boolean;
   temporaryMode?: boolean;
   autoFocusKey: string;
@@ -249,7 +248,7 @@ function ChatInputComponent({
   modelOptionPolicy,
   modelLoading,
   modelDisabled = false,
-  defaultModelAction = null,
+  defaultModelControl = null,
   dropActive = false,
   temporaryMode = false,
   autoFocusKey,
@@ -1288,43 +1287,11 @@ function ChatInputComponent({
                 selectedPlatformModelName={selectedPlatformModelName}
                 loading={modelLoading}
                 disabled={modelDisabled}
+                defaultModel={defaultModelControl}
                 onModelCatalogRefresh={onModelCatalogRefresh}
                 onModelChange={onModelChange}
                 placementPreference={isConversationMode ? "top" : "bottom"}
               />
-
-              {defaultModelAction ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <InputGroupButton
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className={cn(
-                        "size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground sm:size-8",
-                        defaultModelAction.isDefault && "bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary",
-                      )}
-                      disabled={defaultModelAction.disabled || loading || uploading}
-                      aria-label={defaultModelAction.label}
-                      aria-pressed={defaultModelAction.isDefault}
-                      onClick={() => void defaultModelAction.onToggle()}
-                    >
-                      {defaultModelAction.saving ? (
-                        <LoaderCircle className="size-4 animate-spin" strokeWidth={1.6} />
-                      ) : (
-                        <Check
-                          size={16}
-                          strokeWidth={1.8}
-                          animate={defaultModelAction.animateCheck ? "default" : undefined}
-                        />
-                      )}
-                    </InputGroupButton>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="text-xs">
-                    {defaultModelAction.tooltip}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
 
               <Tooltip>
                 <TooltipTrigger asChild>
