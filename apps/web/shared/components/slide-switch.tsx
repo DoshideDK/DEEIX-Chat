@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type * as React from "react";
+import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -38,10 +38,22 @@ const SLIDE_VARIANTS = {
 export function SlideSwitch({ itemKey, direction, axis = "x", duration = 0.2, children, className }: SlideSwitchProps) {
   const reduceMotion = useReducedMotion();
   const custom: SlideCustom = { axis, distance: reduceMotion ? 0 : SLIDE_DISTANCE * direction };
+  // Give each switch its own AnimatePresence key so returning to an item while
+  // its previous instance is still exiting mounts a fresh panel instead of
+  // reviving the exiting one. With AnimatePresence initial={false}, reviving
+  // the initially mounted child after its exit finishes resets its animation
+  // state while blockInitialAnimation is still true, leaving it stuck at
+  // opacity: 0.
+  const [switchState, setSwitchState] = React.useState({ itemKey, revision: 0 });
+  let revision = switchState.revision;
+  if (switchState.itemKey !== itemKey) {
+    revision = switchState.revision + 1;
+    setSwitchState({ itemKey, revision });
+  }
   return (
     <AnimatePresence initial={false} mode="popLayout" custom={custom}>
       <motion.div
-        key={itemKey}
+        key={`${revision}:${itemKey}`}
         className={cn("min-w-0", className)}
         custom={custom}
         variants={SLIDE_VARIANTS}

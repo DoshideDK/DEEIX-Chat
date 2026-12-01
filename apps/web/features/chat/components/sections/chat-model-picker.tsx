@@ -552,7 +552,7 @@ function ChatModelMenuItem({
   /** Reports the row the pointer or keyboard focus is on, which drives the detail pane. */
   onHover?: () => void;
   /** The row element, so the detail pane can be placed level with the row it describes. */
-  rowRef?: (node: HTMLDivElement | null) => void;
+  rowRef?: React.RefCallback<HTMLDivElement>;
 }) {
   const platformModelName = resolveModelOptionLabel(model.platformModelName);
   const iconURL = React.useMemo(() => resolveModelOptionIconUrl(model), [model]);
@@ -867,11 +867,13 @@ function sameDetailLayout(a: DetailPaneLayout | null, b: DetailPaneLayout | null
 }
 
 function findSubmenuContent(submenu: HTMLElement, groupKey: string): HTMLElement | null {
-  return submenu.querySelector<HTMLElement>(`[data-model-submenu-group="${CSS.escape(groupKey)}"]`);
+  const matches = submenu.querySelectorAll<HTMLElement>(`[data-model-submenu-group="${CSS.escape(groupKey)}"]`);
+  return matches.item(matches.length - 1);
 }
 
 function findDetailContent(pane: HTMLElement, modelName: string): HTMLElement | null {
-  return pane.querySelector<HTMLElement>(`[data-detail-model="${CSS.escape(modelName)}"]`);
+  const matches = pane.querySelectorAll<HTMLElement>(`[data-detail-model="${CSS.escape(modelName)}"]`);
+  return matches.item(matches.length - 1);
 }
 
 export function ChatModelPicker({
@@ -1478,11 +1480,15 @@ export function ChatModelPicker({
                                 freeBadgeLabel={t("freeBadge")}
                                 onHover={() => setDesktopDetailModel(item.platformModelName)}
                                 rowRef={(node) => {
-                                  if (node) {
-                                    desktopModelRowRefs.current.set(item.platformModelName, node);
+                                  if (!node) {
                                     return;
                                   }
-                                  desktopModelRowRefs.current.delete(item.platformModelName);
+                                  desktopModelRowRefs.current.set(item.platformModelName, node);
+                                  return () => {
+                                    if (desktopModelRowRefs.current.get(item.platformModelName) === node) {
+                                      desktopModelRowRefs.current.delete(item.platformModelName);
+                                    }
+                                  };
                                 }}
                               />
                             ))}
