@@ -121,7 +121,7 @@ function applyQuickChipToQuery(query: string, chip: SearchQuickChip): string {
       return query.replace(pattern, " ").replace(/\s+/g, " ").trim();
     }
     const trimmed = query.trim();
-    return trimmed ? `${trimmed} ${chip.token}` : chip.token;
+    return trimmed ? `${trimmed} ${chip.token} ` : `${chip.token} `;
   }
 
   const trimmed = query.trimEnd();
