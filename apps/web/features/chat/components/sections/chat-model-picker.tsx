@@ -571,39 +571,32 @@ function ChatModelMenuItem({
 
   const defaultToggleButton =
     showDefaultControl && defaultModel ? (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            disabled={defaultModel.saving}
-            aria-label={defaultModel.getLabel(model, isDefault)}
-            aria-pressed={isDefault}
-            className={cn(
-              "flex h-7 w-5 shrink-0 items-center justify-center rounded-md outline-none transition-[color,opacity] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed",
-              isDefault || isSavingDefault
-                ? "text-primary hover:text-primary/80 focus-visible:text-primary/80"
-                : cn(
-                    "pointer-events-none text-muted-foreground/55 opacity-0 hover:text-foreground focus-visible:pointer-events-auto focus-visible:text-foreground focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
-                    !overlayOnFreeBadge && "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-45",
-                  ),
-              overlayOnFreeBadge ? "absolute right-0 top-0" : null,
-            )}
-            onClick={(event) => {
-              event.stopPropagation();
-              void defaultModel.onToggleDefault(model);
-            }}
-          >
-            {isSavingDefault ? (
-              <LoaderCircle className="size-3 animate-spin" strokeWidth={1.7} />
-            ) : (
-              <Check className="size-3" strokeWidth={isDefault ? 2.1 : 1.7} />
-            )}
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top" align="center" sideOffset={6} className="z-[80] text-xs">
-          {defaultModel.getTooltip(model, isDefault)}
-        </TooltipContent>
-      </Tooltip>
+      <button
+        type="button"
+        disabled={defaultModel.saving}
+        aria-label={defaultModel.getLabel(model, isDefault)}
+        aria-pressed={isDefault}
+        className={cn(
+          "flex h-7 w-5 shrink-0 items-center justify-center rounded-md outline-none transition-[color,opacity] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed",
+          isDefault || isSavingDefault
+            ? "text-primary hover:text-primary/80 focus-visible:text-primary/80"
+            : cn(
+                "pointer-events-none text-muted-foreground/55 opacity-0 hover:text-foreground focus-visible:pointer-events-auto focus-visible:text-foreground focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+                !overlayOnFreeBadge && "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-45",
+              ),
+          overlayOnFreeBadge ? "absolute right-0 top-0" : null,
+        )}
+        onClick={(event) => {
+          event.stopPropagation();
+          void defaultModel.onToggleDefault(model);
+        }}
+      >
+        {isSavingDefault ? (
+          <LoaderCircle className="size-3 animate-spin" strokeWidth={1.7} />
+        ) : (
+          <Check className="size-3" strokeWidth={isDefault ? 2.1 : 1.7} />
+        )}
+      </button>
     ) : null;
 
   return (

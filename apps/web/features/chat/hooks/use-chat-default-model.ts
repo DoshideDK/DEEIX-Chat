@@ -26,7 +26,6 @@ export type ChatDefaultModelControl = {
   saving: boolean;
   canSetDefault: (model: ChatModelOption) => boolean;
   getLabel: (model: ChatModelOption, isDefault: boolean) => string;
-  getTooltip: (model: ChatModelOption, isDefault: boolean) => string;
   onToggleDefault: (model: ChatModelOption) => Promise<void>;
 };
 
@@ -101,20 +100,6 @@ export function useChatDefaultModel({
       return isDefault
         ? t("globalDefaultModelActiveLabel")
         : t("setGlobalDefaultModelLabel");
-    },
-    [activeProject, t],
-  );
-
-  const getTooltip = React.useCallback(
-    (_model: ChatModelOption, isDefault: boolean) => {
-      if (activeProject) {
-        return isDefault
-          ? t("projectDefaultModelActiveTooltip", { project: activeProject.name })
-          : t("setProjectDefaultModelTooltip", { project: activeProject.name });
-      }
-      return isDefault
-        ? t("globalDefaultModelActiveTooltip")
-        : t("setGlobalDefaultModelTooltip");
     },
     [activeProject, t],
   );
@@ -210,14 +195,12 @@ export function useChatDefaultModel({
       saving,
       canSetDefault,
       getLabel,
-      getTooltip,
       onToggleDefault,
     }),
     [
       canSetDefault,
       defaultModelName,
       getLabel,
-      getTooltip,
       onToggleDefault,
       ready,
       saving,
