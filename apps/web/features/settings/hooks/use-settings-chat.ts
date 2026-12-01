@@ -17,7 +17,7 @@ import { listPublicModels } from "@/shared/api/model";
 import type { PublicModelDTO } from "@/shared/api/model-types";
 import { getChatContextPolicy } from "@/shared/api/settings";
 import { useAuthSession } from "@/shared/auth/auth-session-context";
-import { updateUserSettings, useUserSettings } from "@/entities/user-settings";
+import { saveGlobalDefaultModel, updateUserSettings, useUserSettings } from "@/entities/user-settings";
 
 type UseSettingsChatResult = {
   settings: ChatSettings;
@@ -103,9 +103,12 @@ export function useSettingsChat(): UseSettingsChatResult {
   const handleDefaultModel = React.useCallback(
     (value: string) => {
       const code = value === "none" ? "" : value;
-      persistSetting("chat.default_model", code);
+      void saveGlobalDefaultModel(accessToken, code)
+        .catch((error) => {
+          toast.error(t("saveFailed"), { description: translateError(error, t("retryLater")) });
+        });
     },
-    [persistSetting],
+    [accessToken, t, translateError],
   );
 
   return {

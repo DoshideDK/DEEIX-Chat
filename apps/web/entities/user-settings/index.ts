@@ -8,7 +8,9 @@ export {
   resolveChatContentWidthClassName,
 } from "@/entities/user-settings/model/chat-content-width";
 export {
+  CHAT_DEFAULT_MODEL_SETTING_KEY,
   loadUserSettingsSnapshot,
+  saveGlobalDefaultModel,
   updateUserSettings,
   useUserSettings,
 } from "@/entities/user-settings/model/user-settings-store";

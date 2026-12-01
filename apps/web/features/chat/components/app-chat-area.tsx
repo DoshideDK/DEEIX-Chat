@@ -50,6 +50,7 @@ import { useChatLoadedConversation } from "@/features/chat/hooks/use-chat-loaded
 import { useChatViewerProfile } from "@/features/chat/hooks/use-chat-viewer-profile";
 import { useChatVisualPrompt } from "@/features/chat/hooks/use-chat-visual-prompt";
 import { useChatConversationDefaults } from "@/features/chat/hooks/use-chat-conversation-defaults";
+import { useChatDefaultModel } from "@/features/chat/hooks/use-chat-default-model";
 import { useChatTemporaryRuntime } from "@/features/chat/hooks/use-chat-temporary-runtime";
 import { useChatUIBlockStateRuntime } from "@/features/chat/hooks/use-chat-ui-block-state";
 import { filterAvailableMCPToolIDs } from "@/features/chat/model/chat-mcp-tool-defaults";
@@ -146,6 +147,7 @@ export function AppChatArea() {
   const touchByPublicID = useSidebarConversationField("touchByPublicID");
   const renameByPublicID = useSidebarConversationField("renameByPublicID");
   const upsertConversation = useSidebarConversationField("upsertConversation");
+  const updateProject = useSidebarConversationField("updateProject");
   const {
     cancelResumedGeneration,
     conversationPublicID: messageDataConversationID,
@@ -182,6 +184,15 @@ export function AppChatArea() {
   const newConversationProject = React.useMemo(
     () => projects.find((item) => item.publicID === newConversationProjectID) ?? null,
     [newConversationProjectID, projects],
+  );
+  const activeProjectID = temporaryMode
+    ? ""
+    : conversationID
+      ? currentConversation?.projectID?.trim() || ""
+      : newConversationProjectID?.trim() || "";
+  const activeProject = React.useMemo(
+    () => (activeProjectID ? projects.find((item) => item.publicID === activeProjectID) ?? null : null),
+    [activeProjectID, projects],
   );
   const newConversationDefaultsPending = Boolean(newConversationProjectID && projectsLoading);
   const prependNewConversationInContext = React.useCallback(
@@ -260,6 +271,17 @@ export function AppChatArea() {
     () => modelOptions.find((item) => item.platformModelName === selectedPlatformModelName) ?? null,
     [modelOptions, selectedPlatformModelName],
   );
+  const defaultModelAction = useChatDefaultModel({
+    selectedModel,
+    selectedPlatformModelName,
+    activeProjectID,
+    activeProject,
+    projectsLoading,
+    modelsLoading,
+    disabled: false,
+    lockSelectedModel: setSelectedPlatformModelName,
+    updateProject,
+  });
   const modelOptionPolicyDisabled = modelOptionPolicy?.mode?.trim() === "disabled";
   const refreshModelCatalogForComposer = React.useCallback(async () => {
     await refreshModelCatalog();
@@ -796,6 +818,7 @@ export function AppChatArea() {
     defaultOptions: selectedModelDefaultOptions,
     modelOptionPolicy,
     modelLoading: modelsLoading,
+    defaultModelAction,
     dropActive: fileDragActive,
     temporaryMode,
     autoFocusKey: conversationID ?? `${conversationKey}:${newConversationRevision}`,

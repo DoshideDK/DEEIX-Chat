@@ -287,6 +287,17 @@ export async function updateUserSettings(
   }
 }
 
+export const CHAT_DEFAULT_MODEL_SETTING_KEY = "chat.default_model";
+
+export function saveGlobalDefaultModel(
+  accessToken: string,
+  platformModelName: string,
+): Promise<UserSettingsMap> {
+  return updateUserSettings(accessToken, {
+    [CHAT_DEFAULT_MODEL_SETTING_KEY]: platformModelName.trim(),
+  });
+}
+
 export function useUserSettings(): UserSettingsSnapshot {
   const { accessToken } = useAuthSession();
   const subscribe = React.useCallback(
