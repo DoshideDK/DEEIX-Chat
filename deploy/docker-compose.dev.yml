@@ -1,0 +1,69 @@
+name: deeix-chat-dev
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile_inline: |
+        FROM golang:1.26.11-bookworm
+        RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev ca-certificates tzdata \
+            && rm -rf /var/lib/apt/lists/* \
+            && go install github.com/air-verse/air@latest
+    working_dir: /src/backend
+    ports:
+      - "${API_PORT:-18080}:8080"
+    volumes:
+      - ..:/src
+    environment:
+      CGO_ENABLED: "1"
+      GOMODCACHE: /src/.cache/dev/go-mod
+      GOCACHE: /src/.cache/dev/go-build
+      APP_ENV: dev
+      HTTP_PORT: "8080"
+      CORS_ALLOW_ORIGIN: "*"
+      DATABASE_DRIVER: sqlite
+      SQLITE_PATH: /src/.cache/dev/data/deeix.db
+      CACHE_DRIVER: memory
+      STORAGE_BACKEND: local
+      STORAGE_ROOT_DIR: /src/.cache/dev/storage
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /src/.cache/dev/data /src/.cache/dev/storage /src/.cache/dev/air
+        printf '%s\n' \
+          'root = "."' \
+          'tmp_dir = "/src/.cache/dev/air"' \
+          '[build]' \
+          'cmd = "go build -buildvcs=false -o /src/.cache/dev/air/deeix-chat ./cmd/server"' \
+          'entrypoint = ["/src/.cache/dev/air/deeix-chat"]' \
+          'delay = 300' \
+          'exclude_dir = ["docs", "scripts", "tools", ".lint-baseline", ".turbo"]' \
+          'exclude_regex = ["_test\\.go$$"]' \
+          > /tmp/air.toml
+        exec air -c /tmp/air.toml
+
+  web:
+    build:
+      context: ..
+      dockerfile_inline: |
+        FROM node:26.12.1-bookworm-slim
+        ENV PNPM_HOME=/pnpm PATH=/pnpm:$$PATH
+        RUN npm install -g pnpm@10.17.0
+    working_dir: /src
+    ports:
+      - "${WEB_PORT:-2000}:3000"
+    volumes:
+      - ..:/src
+    environment:
+      CI: "true"
+      PNPM_STORE_DIR: /src/.cache/dev/pnpm-store
+      ALLOWED_DEV_ORIGINS: "${ALLOWED_DEV_ORIGINS:-${DEV_HOST:-10.11.11.11}}"
+      NEXT_PUBLIC_API_BASE_URL: "${DEV_API_URL:-http://${DEV_HOST:-10.11.11.11}:${API_PORT:-18080}}"
+      WATCHPACK_POLLING: "true"
+    command: >
+      sh -c 'pnpm config set store-dir /src/.cache/dev/pnpm-store &&
+      pnpm install --frozen-lockfile --filter @deeix/web... &&
+      pnpm --filter @deeix/web dev --hostname 0.0.0.0 --port 3000'
+    depends_on:
+      - api
